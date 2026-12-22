@@ -55,6 +55,14 @@ details{margin-top:16px}summary{cursor:pointer;font-weight:600}details form{marg
 .item small{font-size:1.2rem;font-weight:600;color:var(--ink);margin-top:2px}
 .bar h2{font-size:1.6rem}.column h2{font-size:1.7rem}.column h3{font-size:1.2rem}
 .now,#who,label{color:var(--ink)}
+header{position:relative;z-index:3}.tools{position:absolute;top:12px;right:12px;display:flex;gap:8px}
+#add,#menu summary{width:44px;height:44px;padding:0;margin:0;display:grid;place-items:center;font-size:1.5rem;border-radius:12px;list-style:none}
+#menu{margin:0}#menu summary::-webkit-details-marker{display:none}
+.drop{position:absolute;right:0;top:52px;display:grid;gap:8px;width:240px;padding:12px;background:var(--card);border:1px solid var(--line);border-radius:12px;overflow-wrap:anywhere}
+header h1{padding-right:100px}
+dialog{width:min(560px,94vw);padding:0;border:0;background:none;color:var(--ink)}dialog::backdrop{background:#0008}
+dialog #form{background:var(--card);margin:0}#form h2{margin:0}
+#donebox .column{margin-top:24px}
 </style>
 </head>
 <body>
@@ -74,11 +82,19 @@ details{margin-top:16px}summary{cursor:pointer;font-weight:600}details form{marg
 
 <main id="app" hidden>
   <header class="panel"><h1>RemindMe</h1><p class="now"></p>
-    <div class="bar"><small id="who"></small><button id="out">Sign out</button></div></header>
+    <div class="tools">
+      <button id="add" class="primary" aria-label="Add a reminder" title="Add a reminder">+</button>
+      <details id="menu"><summary aria-label="Settings" title="Settings">⚙️</summary>
+        <div class="drop"><small id="who"></small>
+          <button id="backup">Download backup</button>
+          <button id="restore">Restore backup</button>
+          <input type="file" id="restorefile" accept=".json,application/json" hidden>
+          <button id="out">Sign out</button></div></details>
+    </div></header>
   <div class="bar panel"><h2>Your reminders</h2><select id="filter" aria-label="Filter by category"></select></div>
   <div id="list"></div>
-  <details><summary>+ Add a reminder</summary>
-  <form id="form">
+  <div id="donebox"></div>
+  <dialog id="dlg"><form id="form"><h2 class="wide" id="formtitle"></h2>
     <label class="wide">Reason<input name="reason" required maxlength="200"></label>
     <label>Date<input type="date" name="date" required></label>
     <label>Time (optional)<input type="time" name="time"></label>
@@ -86,9 +102,8 @@ details{margin-top:16px}summary{cursor:pointer;font-weight:600}details form{marg
     <label>Urgency<select name="urgency"><option value="3">High</option><option value="2" selected>Medium</option><option value="1">Low</option></select></label>
     <label>Category<span class="row"><select name="category" id="cat"></select><button type="button" id="addcat" aria-label="Add a category" title="Add a category">+</button></span></label>
     <label class="wide"><span><input type="checkbox" name="alarm" style="width:auto"> Set an alarm for this date and time</span></label>
-    <button class="primary wide">Save reminder</button>
-  </form>
-  </details>
+    <button type="button" id="cancel">Cancel</button><button class="primary">Save reminder</button>
+  </form></dialog>
 </main>
 <div id="ring" role="alert" hidden><p id="ringtext"></p><button id="stop">Stop alarm</button></div>
 
@@ -159,7 +174,7 @@ $("bgclear").onclick = () => { try { localStorage.removeItem("loginBg"); } catch
 
 onAuthStateChanged(auth, user => {
   stops.forEach(s => s()); stops = []; items = []; custom = []; silence();
-  uid = user?.uid;
+  uid = user?.uid; $("dlg").close(); $("menu").open = false;
   $("gate").hidden = !!user; $("app").hidden = !user;
   categories(); render();
   if (!user) return;
@@ -201,41 +216,47 @@ $("addcat").onclick = async () => {
 $("form").onsubmit = e => {
   e.preventDefault();
   const r = Object.fromEntries(new FormData(e.target));
-  r.urgency = Number(r.urgency); r.alarm = !!r.alarm; r.done = false;
+  r.urgency = Number(r.urgency); r.alarm = !!r.alarm;
   if (r.alarm && !r.time) return alert("Add a time to use the alarm.");
   if (r.alarm) allowAlerts();
-  addDoc(collection(db, "users", uid, "reminders"), r).catch(fail);
-  e.target.reset();
+  if (editing) {
+    if (ringing?.id === editing) silence();
+    updateDoc(ref(editing), r).catch(fail);
+  } else addDoc(collection(db, "users", uid, "reminders"), { ...r, done: false }).catch(fail);
+  $("dlg").close();
 };
 
+const LEVEL = ["", "Low", "Medium", "High"], COLOR = ["", "l", "m", "h"];
+function card(r) {
+  return `<article class="item ${r.done ? "done" : ""}" style="--c:var(--${COLOR[r.urgency]})" data-id="${esc(r.id)}">
+    <div><b>${esc(r.reason)}</b>
+    <small>${esc(when(r).toLocaleString([], r.time ? { dateStyle: "medium", timeStyle: "short" } : { dateStyle: "medium" }))}</small>
+    ${r.deadline ? `<small>Deadline: ${esc(r.deadline)}</small>` : ""}
+    ${r.done ? `<small>${esc(r.category)}</small>` : `<button data-act="alarm">${r.alarm ? "Alarm on" : "Set alarm"}</button>`}<button data-act="edit">Edit</button><button data-act="del">Delete</button></div><input type="checkbox" aria-label="Done" ${r.done ? "checked" : ""}></article>`;
+}
 function render() {
   const f = $("filter").value;
   const shown = items.filter(r => !f || r.category === f).sort((a, b) =>
-    a.done - b.done || b.urgency - a.urgency || (a.deadline || a.date).localeCompare(b.deadline || b.date) || when(a) - when(b));
-  const names = [...new Set(["Work", "Personal", ...custom, ...shown.map(r => r.category)])];
-  $("list").innerHTML = names.map(name => {
-    const mine = shown.filter(r => r.category === name);
-    if (!mine.length) return "";
-    let group = "";
-    return `<section class="column"><h2>${esc(name)}</h2>` + mine.map(r => {
-    const g = r.done ? "Done" : ["", "Low", "Medium", "High"][r.urgency] + " urgency";
-    const color = ["", "l", "m", "h"][r.urgency];
-    const head = g === group ? "" : `<h3 style="--c:var(--${r.done ? "soft" : color})">${group = g}</h3>`;
-    return `${head}<article class="item ${r.done ? "done" : ""}" style="--c:var(--${color})" data-id="${r.id}">
-      <div><b>${esc(r.reason)}</b>
-      <small>${when(r).toLocaleString([], r.time ? { dateStyle: "medium", timeStyle: "short" } : { dateStyle: "medium" })}</small>
-      ${r.deadline ? `<small>Deadline: ${esc(r.deadline)}</small>` : ""}
-      <button data-act="alarm">${r.alarm ? "Alarm on" : "Set alarm"}</button><button data-act="cal">Add to calendar</button><button data-act="del">Delete</button></div><input type="checkbox" aria-label="Done" ${r.done ? "checked" : ""}></article>`;
-  }).join("") + "</section>";
-  }).join("") || `<p class="panel">No reminders here yet. Add one below.</p>`;
+    b.urgency - a.urgency || (a.deadline || a.date).localeCompare(b.deadline || b.date) || when(a) - when(b));
+  const open = shown.filter(r => !r.done), done = shown.filter(r => r.done);
+  $("list").innerHTML = [...new Set(["Work", "Personal", ...custom, ...open.map(r => r.category)])].map(name => {
+    let level = 0;
+    const cards = open.filter(r => r.category === name).map(r => {
+      const head = r.urgency === level ? "" : `<h3 style="--c:var(--${COLOR[r.urgency]})">${LEVEL[level = r.urgency]} urgency</h3>`;
+      return head + card(r);
+    }).join("");
+    return cards && `<section class="column"><h2>${esc(name)}</h2>${cards}</section>`;
+  }).join("") || `<p class="panel">No ongoing reminders. Tap + to add one.</p>`;
+  $("donebox").innerHTML = done.length ? `<section class="column"><h2>Done</h2>${done.map(card).join("")}</section>` : "";
 }
 $("filter").onchange = render;
 
-$("list").onclick = e => {
+$("list").onclick = $("donebox").onclick = e => {
   const id = e.target.closest(".item")?.dataset.id, r = items.find(x => x.id === id);
   if (!r) return;
   const act = e.target.dataset.act;
   if (e.target.type === "checkbox") updateDoc(ref(id), { done: e.target.checked }).catch(fail);
+  if (act === "edit") openForm(r);
   if (act === "del" && confirm("Delete this reminder?")) deleteDoc(ref(id)).catch(fail);
   if (act === "alarm") {
     if (!r.alarm && !r.time) return alert("This reminder has no time, so an alarm can’t be set.");
@@ -243,19 +264,54 @@ $("list").onclick = e => {
     if (!r.alarm) allowAlerts();
     updateDoc(ref(id), { alarm: !r.alarm }).catch(fail);
   }
-  if (act === "cal") calendar(r);
 };
 
-// Phone calendar file: rings even when this page is closed
-function calendar(r) {
-  const stamp = d => d.toISOString().replace(/[-:]|\.\d{3}/g, "");
-  const title = r.reason.replace(/[\\;,]/g, "\\$&");
-  const ics = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Reminders//EN", "BEGIN:VEVENT", `UID:${r.id}`, `DTSTAMP:${stamp(new Date())}`, r.time ? `DTSTART:${stamp(when(r))}` : `DTSTART;VALUE=DATE:${r.date.replaceAll("-", "")}`, `SUMMARY:${title}`,
-    "BEGIN:VALARM", r.time ? "TRIGGER:PT0S" : "TRIGGER:PT9H", "ACTION:DISPLAY", `DESCRIPTION:${title}`, "END:VALARM", "END:VEVENT", "END:VCALENDAR"].join("\r\n");
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(new Blob([ics], { type: "text/calendar" }));
-  a.download = "reminder.ics"; a.click();
+// Add and edit form
+let editing = null;
+function openForm(r) {
+  const form = $("form");
+  editing = r?.id || null;
+  form.reset();
+  $("formtitle").textContent = r ? "Edit reminder" : "Add a reminder";
+  if (r) {
+    for (const k of ["reason", "date", "time", "deadline", "urgency", "category"]) form.elements[k].value = r[k] ?? "";
+    form.elements.alarm.checked = r.alarm;
+  }
+  $("dlg").showModal();
 }
+$("add").onclick = () => openForm();
+$("cancel").onclick = () => $("dlg").close();
+addEventListener("click", e => { if (!$("menu").contains(e.target)) $("menu").open = false; });
+
+// Backup and restore
+const FIELDS = ["reason", "date", "time", "deadline", "category"];
+$("backup").onclick = () => {
+  const data = { app: "RemindMe", categories: custom, reminders: items };
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }));
+  a.download = `remindme-backup-${new Date().toLocaleDateString("en-CA")}.json`;
+  a.click();
+};
+$("restore").onclick = () => $("restorefile").click();
+$("restorefile").onchange = async e => {
+  const file = e.target.files[0];
+  e.target.value = "";
+  if (!file) return;
+  try {
+    const data = JSON.parse(await file.text());
+    if (data.app !== "RemindMe" || !Array.isArray(data.reminders)) throw new Error("This isn’t a RemindMe backup file.");
+    if (!confirm(`Restore ${data.reminders.length} reminders? Matching reminders will be overwritten.`)) return;
+    const names = (data.categories || []).map(String);
+    if (names.length) await setDoc(doc(db, "users", uid), { categories: arrayUnion(...names) }, { merge: true });
+    await Promise.all(data.reminders.map(x => {
+      const r = Object.fromEntries(FIELDS.map(k => [k, String(x[k] ?? "")]));
+      r.urgency = [1, 2, 3].includes(x.urgency) ? x.urgency : 2;
+      r.done = !!x.done; r.alarm = !!x.alarm;
+      return setDoc(ref(String(x.id).replaceAll("/", "")), r);
+    }));
+    alert("Backup restored.");
+  } catch (err) { fail(err); }
+};
 
 function allowAlerts() {
   audio ||= new AudioContext(); audio.resume();
