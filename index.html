@@ -150,7 +150,6 @@ form.gsearch{display:flex;gap:8px;margin-top:16px;padding:0;background:none}
 <div id="toast" hidden>Reminder deleted <button id="undo">Undo</button></div>
 <div id="ring" role="alert" hidden><p id="ringtext"></p><button data-min="5">Snooze 5 min</button> <button data-min="10">Snooze 10 min</button> <button id="stop">Stop alarm</button></div>
 
-<script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js"></script>
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
 import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
@@ -297,6 +296,14 @@ function dropFiles(files = [], exceptId) {
     .forEach(f => deleteDoc(fileRef(f.id)).catch(fail));
 }
 
+const loadMammoth = () => window.mammoth || new Promise((resolve, reject) => {
+  const tag = document.createElement("script");
+  tag.src = "https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js";
+  tag.onload = resolve;
+  tag.onerror = () => { tag.remove(); reject(new Error("The Word preview couldn’t load. Check your connection and try again.")); };
+  document.head.append(tag);
+});
+
 async function view(f) {
   try {
     const snap = await getDoc(fileRef(f.id));
@@ -307,6 +314,7 @@ async function view(f) {
       const code = bytes[0] === 255 && bytes[1] === 254 ? "utf-16le" : "utf-8";
       html = `<pre style="white-space:pre-wrap">${esc(new TextDecoder(code).decode(bytes))}</pre>`;
     } else if (/\.docx$/i.test(f.name)) {
+      await loadMammoth();
       html = (await mammoth.convertToHtml({ arrayBuffer: bytes.slice().buffer })).value;
     }
     URL.revokeObjectURL($("vdown").href);
