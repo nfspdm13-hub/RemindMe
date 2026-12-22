@@ -47,6 +47,14 @@ details{margin-top:16px}summary{cursor:pointer;font-weight:600}details form{marg
 .column .item{border:1px solid var(--line);border-left:8px solid var(--c)}
 .column h3,.item b{color:var(--c)}.done b{color:var(--soft)}
 #list>p{margin:0}
+/* see-through boxes and larger dates */
+:root{--glass:rgb(255 255 255/.55);--glass2:rgb(255 255 255/.8)}
+@media(prefers-color-scheme:dark){:root{--glass:rgb(16 20 42/.55);--glass2:rgb(26 32 64/.8)}}
+.panel,summary,.column,h2.group,.login,#form{background:var(--glass);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid var(--glass2)}
+.column .item{background:var(--glass2)}
+.item small{font-size:1.2rem;font-weight:600;color:var(--ink);margin-top:2px}
+.bar h2{font-size:1.6rem}.column h2{font-size:1.7rem}.column h3{font-size:1.2rem}
+.now,#who,label{color:var(--ink)}
 </style>
 </head>
 <body>
