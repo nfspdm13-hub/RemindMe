@@ -63,6 +63,12 @@ header h1{padding-right:100px}
 dialog{width:min(560px,94vw);padding:0;border:0;background:none;color:var(--ink)}dialog::backdrop{background:#0008}
 dialog #form{background:var(--card);margin:0}#form h2{margin:0}
 #donebox .column{margin-top:24px}
+textarea{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px 10px;width:100%;resize:vertical}
+.item b{display:block;font-size:1.45rem;line-height:1.25}
+.notes{margin:4px 0 6px;font-size:1.15rem;white-space:pre-wrap;color:var(--ink)}
+#donebox .completed{color:var(--l);font-size:1.7rem;margin:28px 0 12px}
+#donebox .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:16px;align-items:start}
+#donebox .column{margin:0}#donebox .item{margin-bottom:14px}
 </style>
 </head>
 <body>
@@ -96,6 +102,7 @@ dialog #form{background:var(--card);margin:0}#form h2{margin:0}
   <div id="donebox"></div>
   <dialog id="dlg"><form id="form"><h2 class="wide" id="formtitle"></h2>
     <label class="wide">Reason<input name="reason" required maxlength="200"></label>
+    <label class="wide">Notes (optional)<textarea name="notes" rows="3" maxlength="1000"></textarea></label>
     <label>Date<input type="date" name="date" required></label>
     <label>Time (optional)<input type="time" name="time"></label>
     <label>Deadline (optional)<input type="date" name="deadline"></label>
@@ -230,9 +237,10 @@ const LEVEL = ["", "Low", "Medium", "High"], COLOR = ["", "l", "m", "h"];
 function card(r) {
   return `<article class="item ${r.done ? "done" : ""}" style="--c:var(--${COLOR[r.urgency]})" data-id="${esc(r.id)}">
     <div><b>${esc(r.reason)}</b>
+    ${r.notes ? `<p class="notes">${esc(r.notes)}</p>` : ""}
     <small>${esc(when(r).toLocaleString([], r.time ? { dateStyle: "medium", timeStyle: "short" } : { dateStyle: "medium" }))}</small>
     ${r.deadline ? `<small>Deadline: ${esc(r.deadline)}</small>` : ""}
-    ${r.done ? `<small>${esc(r.category)}</small>` : `<button data-act="alarm">${r.alarm ? "Alarm on" : "Set alarm"}</button>`}<button data-act="edit">Edit</button><button data-act="del">Delete</button></div><input type="checkbox" aria-label="Done" ${r.done ? "checked" : ""}></article>`;
+    ${r.done ? "" : `<button data-act="alarm">${r.alarm ? "Alarm on" : "Set alarm"}</button>`}<button data-act="edit">Edit</button><button data-act="del">Delete</button></div><input type="checkbox" aria-label="Done" ${r.done ? "checked" : ""}></article>`;
 }
 function render() {
   const f = $("filter").value;
@@ -247,7 +255,9 @@ function render() {
     }).join("");
     return cards && `<section class="column"><h2>${esc(name)}</h2>${cards}</section>`;
   }).join("") || `<p class="panel">No ongoing reminders. Tap + to add one.</p>`;
-  $("donebox").innerHTML = done.length ? `<section class="column"><h2>Done</h2>${done.map(card).join("")}</section>` : "";
+  const names = [...new Set(done.map(r => r.category))].sort();
+  $("donebox").innerHTML = done.length ? `<h2 class="completed group">Completed Task</h2><div class="grid">${names.map(name =>
+    `<section class="column"><h2>${esc(name)}</h2>${done.filter(r => r.category === name).map(card).join("")}</section>`).join("")}</div>` : "";
 }
 $("filter").onchange = render;
 
@@ -274,7 +284,7 @@ function openForm(r) {
   form.reset();
   $("formtitle").textContent = r ? "Edit reminder" : "Add a reminder";
   if (r) {
-    for (const k of ["reason", "date", "time", "deadline", "urgency", "category"]) form.elements[k].value = r[k] ?? "";
+    for (const k of ["reason", "notes", "date", "time", "deadline", "urgency", "category"]) form.elements[k].value = r[k] ?? "";
     form.elements.alarm.checked = r.alarm;
   }
   $("dlg").showModal();
@@ -284,7 +294,7 @@ $("cancel").onclick = () => $("dlg").close();
 addEventListener("click", e => { if (!$("menu").contains(e.target)) $("menu").open = false; });
 
 // Backup and restore
-const FIELDS = ["reason", "date", "time", "deadline", "category"];
+const FIELDS = ["reason", "notes", "date", "time", "deadline", "category"];
 $("backup").onclick = () => {
   const data = { app: "RemindMe", categories: custom, reminders: items };
   const a = document.createElement("a");
