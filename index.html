@@ -83,7 +83,8 @@ textarea{font:inherit;color:var(--ink);background:var(--card);border:1px solid v
 .drop{max-height:75vh;overflow:auto}
 .pair{display:flex;gap:6px;margin:6px 0}.pair input{min-width:0;width:100%}.pair input:first-child{flex:0 0 35%}.pair button{flex:none}
 .item label.sub{display:flex;gap:8px;align-items:center;margin:4px 0;color:var(--ink)}.item .sub input{width:20px;height:20px}
-.sub input:checked+span{text-decoration:line-through;color:var(--soft)}.links a{display:block;color:var(--main)}
+.sub input:checked+span{text-decoration:line-through;color:var(--soft)}.links a{display:block;color:var(--main)}.links{margin-left:28px}
+.st{border:1px solid var(--line);border-radius:10px;padding:8px;margin:8px 0}.st .al{font-size:.85rem;padding:4px 10px}
 #viewer{width:min(900px,96vw);padding:12px;background:var(--card)}#viewer iframe{width:100%;height:70vh;border:1px solid var(--line);background:#fff;margin-top:8px}
 </style>
 </head>
@@ -125,7 +126,6 @@ textarea{font:inherit;color:var(--ink);background:var(--card);border:1px solid v
     <label class="wide">Reason<input name="reason" required maxlength="200"></label>
     <label class="wide">Notes (optional)<textarea name="notes" rows="3" maxlength="1000"></textarea></label>
     <div class="wide"><strong>Subtasks</strong><div id="subs"></div><button type="button" id="addsub">+ Add subtask</button></div>
-    <div class="wide"><strong>Links to check the work</strong><div id="links"></div><button type="button" id="addlink">+ Add link</button></div>
     <label class="wide">Documents (Word or Notepad, up to 900 KB each)<input type="file" id="docfile" multiple accept=".doc,.docx,.txt"></label>
     <div class="wide" id="docs"></div>
     <label>Date<input type="date" name="date" required></label>
@@ -237,20 +237,33 @@ const fixUrl = s => {
     return /^https?:$/.test(u.protocol) ? u.href : "";
   } catch { return ""; }
 };
-function addRow(box, a = "", b = "", done = false) {
-  const [p, q] = box === "subs" ? ["Category", "Details or notes"] : ["Label", "Paste a URL"];
+function addRow(box, p, q, a = "", b = "") {
   const row = document.createElement("div");
-  row.className = "pair"; row.dataset.done = done ? "1" : "";
+  row.className = "pair";
   row.innerHTML = `<input placeholder="${p}" aria-label="${p}" value="${esc(a)}"><input placeholder="${q}" aria-label="${q}" value="${esc(b)}"><button type="button" aria-label="Remove">✕</button>`;
   row.querySelector("button").onclick = () => row.remove();
-  $(box).append(row);
+  box.append(row);
+  return row;
 }
-const rows = box => [...$(box).children].map(row => {
-  const [a, b] = row.querySelectorAll("input");
-  return { a: a.value.trim(), b: b.value.trim(), done: !!row.dataset.done };
-}).filter(x => x.a || x.b);
-$("addsub").onclick = () => addRow("subs");
-$("addlink").onclick = () => addRow("links");
+const addLink = (box, l = {}) => addRow(box, "Link label", "Paste a URL", l.label, l.url);
+function addSub(t = {}) {
+  const st = document.createElement("div");
+  st.className = "st"; st.dataset.done = t.done ? "1" : "";
+  st.innerHTML = `<div class="sl"></div><button type="button" class="al">+ Add link</button>`;
+  const head = addRow(st, "Category", "Details or notes", t.category, t.details), links = st.querySelector(".sl");
+  st.prepend(head);
+  head.querySelector("button").onclick = () => st.remove();
+  st.querySelector(".al").onclick = () => addLink(links);
+  (t.links || []).forEach(l => addLink(links, l));
+  $("subs").append(st);
+}
+const values = row => [...row.querySelectorAll("input")].map(i => i.value.trim());
+const readSubs = () => [...$("subs").children].map(st => {
+  const [category, details] = values(st.firstElementChild);
+  const links = [...st.querySelector(".sl").children].map(values).filter(([a, b]) => a || b).map(([label, url]) => ({ label, url }));
+  return { category, details, done: !!st.dataset.done, links };
+}).filter(t => t.category || t.details || t.links.length);
+$("addsub").onclick = () => addSub();
 
 let docs = [], oldDocs = [];
 function showDocs() {
@@ -324,10 +337,11 @@ $("form").onsubmit = e => {
   r.urgency = Number(r.urgency); r.alarm = !!r.alarm; r.snooze = 0; r.rang = ""; r.day = r.date.slice(8);
   if (r.alarm && !r.time) return alert("Add a time to use the alarm.");
   if (r.alarm) allowAlerts();
-  r.subtasks = rows("subs").map(x => ({ category: x.a, details: x.b, done: x.done }));
-  const links = rows("links");
-  if (links.some(x => !fixUrl(x.b))) return alert("Check your links. Each one needs a web address.");
-  r.links = links.map(x => ({ label: x.a, url: fixUrl(x.b) }));
+  r.subtasks = readSubs();
+  const all = r.subtasks.flatMap(t => t.links);
+  if (all.some(l => !fixUrl(l.url))) return alert("Check your links. Each one needs a web address.");
+  all.forEach(l => l.url = fixUrl(l.url));
+  r.links = [];
   docs.filter(f => f.data).forEach(f => setDoc(fileRef(f.id), { name: f.name, data: Bytes.fromUint8Array(f.data) }).catch(fail));
   r.files = docs.map(({ id, name, size }) => ({ id, name, size }));
   dropFiles(oldDocs.filter(o => !docs.some(f => f.id === o.id)), editing);
@@ -350,13 +364,14 @@ function left(r) {
   const t = `${n} ${u}${n === 1 ? "" : "s"}`;
   return ms < 0 ? `Overdue by ${t}` : `${r.deadline ? "Deadline" : "Due"} in ${t}`;
 }
+const linkList = (links = []) => `<div class="links">${links.filter(l => fixUrl(l.url)).map(l => `<a href="${esc(fixUrl(l.url))}" target="_blank" rel="noopener noreferrer">🔗 ${esc(l.label || l.url)}</a>`).join("")}</div>`;
 function card(r) {
   const btn = (act, icon, name) => `<button data-act="${act}" title="${name}" aria-label="${name}">${icon}</button>`;
   return `<article class="item ${r.done ? "done" : ""}" style="--c:var(--${COLOR[r.urgency]})" data-id="${esc(r.id)}">
     <div class="body"><b>${esc(r.reason)}</b><span class="badge">${LEVEL[r.urgency]}</span><span class="left">${left(r)}</span>
     ${r.notes ? `<p class="notes">${esc(r.notes)}</p>` : ""}
-    ${(r.subtasks || []).map((s, i) => `<label class="sub"><input type="checkbox" data-sub="${i}" ${s.done ? "checked" : ""}><span><strong>${esc(s.category)}</strong> ${esc(s.details)}</span></label>`).join("")}
-    <div class="links">${(r.links || []).filter(l => fixUrl(l.url)).map(l => `<a href="${esc(fixUrl(l.url))}" target="_blank" rel="noopener noreferrer">🔗 ${esc(l.label || l.url)}</a>`).join("")}</div>
+    ${(r.subtasks || []).map((s, i) => `<label class="sub"><input type="checkbox" data-sub="${i}" ${s.done ? "checked" : ""}><span><strong>${esc(s.category)}</strong> ${esc(s.details)}</span></label>${linkList(s.links)}`).join("")}
+    ${linkList(r.links)}
     ${(r.files || []).map(f => btn("file:" + esc(f.id), "📄 " + esc(f.name), "View document")).join("")}
     <small>${esc(when(r).toLocaleString([], r.time ? { dateStyle: "medium", timeStyle: "short" } : { dateStyle: "medium" }))}${r.repeat ? " 🔁" : ""}</small>
     ${r.deadline ? `<small>Deadline: ${esc(r.deadline)}</small>` : ""}
@@ -469,9 +484,10 @@ function openForm(r) {
     for (const k of ["repeat", "reason", "notes", "date", "time", "deadline", "urgency", "category"]) form.elements[k].value = r[k] ?? "";
     form.elements.alarm.checked = r.alarm;
   }
-  $("subs").innerHTML = $("links").innerHTML = "";
-  (r?.subtasks || []).forEach(s => addRow("subs", s.category, s.details, s.done));
-  (r?.links || []).forEach(l => addRow("links", l.label, l.url));
+  $("subs").innerHTML = "";
+  const subs = [...(r?.subtasks || [])];
+  if (r?.links?.length) subs[0] = { ...subs[0], links: [...(subs[0]?.links || []), ...r.links] };
+  subs.forEach(addSub);
   oldDocs = r?.files || []; docs = [...oldDocs]; showDocs();
   $("dlg").showModal();
 }
@@ -504,7 +520,7 @@ $("restorefile").onchange = async e => {
       r.urgency = [1, 2, 3].includes(x.urgency) ? x.urgency : 2;
       r.done = !!x.done; r.alarm = !!x.alarm;
       const list = v => Array.isArray(v) ? v : [], str = v => String(v ?? "");
-      r.subtasks = list(x.subtasks).map(t => ({ category: str(t.category), details: str(t.details), done: !!t.done }));
+      r.subtasks = list(x.subtasks).map(t => ({ category: str(t.category), details: str(t.details), done: !!t.done, links: list(t.links).map(l => ({ label: str(l.label), url: str(l.url) })) }));
       r.links = list(x.links).map(l => ({ label: str(l.label), url: str(l.url) }));
       r.files = list(x.files).map(f => ({ id: str(f.id).replaceAll("/", ""), name: str(f.name), size: Number(f.size) || 0 }));
       return setDoc(ref(String(x.id).replaceAll("/", "")), r);
