@@ -1,0 +1,233 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RemindMe</title>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@500;800&family=Figtree:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:#eef1f8;--card:#fff;--ink:#17203d;--soft:#5b6482;--line:#cfd5e6;--main:#3347c4;--h:#d6304a;--m:#c77700;--l:#16856b}
+@media(prefers-color-scheme:dark){:root{--bg:#10142a;--card:#1a2040;--ink:#eef0fa;--soft:#a6adcb;--line:#333b66;--main:#6f83f5;--h:#ff6b81;--m:#ffb13d;--l:#45c9a8}}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0 auto;max-width:720px;padding:20px 16px 60px;background:var(--bg);color:var(--ink);font:16px/1.5 Figtree,system-ui,sans-serif}
+h1,h2{font-family:"Bricolage Grotesque",system-ui,sans-serif;line-height:1.1}h1{font-size:2rem;font-weight:800;margin:0 0 12px}h2{font-size:1.2rem;margin:24px 0 8px}
+button,input,select{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px 10px}
+button{cursor:pointer;font-weight:600}.primary{background:var(--main);border-color:var(--main);color:#fff}
+form{display:grid;grid-template-columns:1fr 1fr;gap:10px;background:var(--card);padding:16px;border-radius:14px}
+label{display:grid;font-size:.9rem;color:var(--soft)}label input,label select{width:100%;min-width:0;color:var(--ink)}
+.wide{grid-column:1/-1}
+.bar{display:flex;gap:8px;justify-content:space-between;align-items:center;flex-wrap:wrap}
+.item{display:flex;gap:12px;background:var(--card);border-left:8px solid var(--c);border-radius:10px;padding:12px;margin-bottom:8px}
+.item input{width:22px;height:22px;flex:none}.item div{flex:1;min-width:0;overflow-wrap:anywhere}
+.item small{display:block;color:var(--soft)}.item button{padding:4px 10px;margin:6px 6px 0 0;font-size:.85rem}
+.done b{text-decoration:line-through;color:var(--soft)}
+#ring{position:fixed;inset:auto 12px 12px;background:var(--h);color:#fff;padding:16px;border-radius:14px;z-index:5}
+#ring button{color:var(--ink)}
+#gate{position:fixed;inset:0;display:flex;overflow:auto;padding:16px;background:var(--bg) center/cover}
+.login{margin:auto;width:100%;max-width:360px;background:var(--card);border-radius:18px;padding:32px 24px;text-align:center;box-shadow:0 12px 40px #0004}
+.login #in{width:100%}
+.bgtools{display:flex;gap:8px;justify-content:center;margin-top:20px;font-size:.85rem}
+.pick{position:relative;cursor:pointer;text-decoration:underline;align-content:center}
+.pick input{position:absolute;inset:0;opacity:0;cursor:pointer}
+.pick:focus-within{outline:2px solid var(--main)}
+</style>
+</head>
+<body>
+<div id="gate">
+  <div class="login">
+    <h1>RemindMe</h1>
+    <p>Sign in to see your reminders on any device.</p>
+    <button class="primary" id="in">Sign in with Google</button>
+    <div class="bgtools">
+      <label class="pick">Change background<input type="file" id="bgfile" accept="image/*"></label>
+      <button type="button" id="bgclear" hidden>Remove</button>
+    </div>
+  </div>
+</div>
+
+<main id="app" hidden>
+  <h1>RemindMe</h1>
+  <div class="bar"><small id="who"></small><button id="out">Sign out</button></div>
+  <h2>Add a reminder</h2>
+  <form id="form">
+    <label class="wide">Reason<input name="reason" required maxlength="200"></label>
+    <label>Date<input type="date" name="date" required></label>
+    <label>Time<input type="time" name="time" required></label>
+    <label>Deadline (optional)<input type="date" name="deadline"></label>
+    <label>Urgency<select name="urgency"><option value="3">High</option><option value="2" selected>Medium</option><option value="1">Low</option></select></label>
+    <label>Category<select name="category" id="cat"></select></label>
+    <label>New category<span class="bar" style="flex-wrap:nowrap"><input id="newcat" maxlength="30"><button type="button" id="addcat">Add</button></span></label>
+    <label class="wide"><span><input type="checkbox" name="alarm" style="width:auto"> Set an alarm for this date and time</span></label>
+    <button class="primary wide">Save reminder</button>
+  </form>
+  <div class="bar"><h2>Your reminders</h2><select id="filter" aria-label="Filter by category"></select></div>
+  <div id="list"></div>
+</main>
+<div id="ring" role="alert" hidden><p id="ringtext"></p><button id="stop">Stop alarm</button></div>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+import { getFirestore, collection, doc, addDoc, updateDoc, deleteDoc, setDoc, onSnapshot, arrayUnion } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+const app = initializeApp({
+  apiKey: "AIzaSyAa2pxb_3e9qoHm34OjRt3h6EbLQyftvxk",
+  authDomain: "remindme-7dca2.firebaseapp.com",
+  projectId: "remindme-7dca2",
+  storageBucket: "remindme-7dca2.firebasestorage.app",
+  messagingSenderId: "481876873975",
+  appId: "1:481876873975:web:cc1f083cdfc1e06ef8f9f2"
+});
+const auth = getAuth(app), db = getFirestore(app);
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+const fail = e => alert("Something went wrong: " + e.message);
+let uid, items = [], custom = [], stops = [], ringing = null, audio;
+
+$("in").onclick = () => signInWithPopup(auth, new GoogleAuthProvider()).catch(fail);
+$("out").onclick = () => signOut(auth);
+
+// Login background, saved in this browser only
+function showBg(url) {
+  $("gate").style.backgroundImage = url ? `url("${url}")` : "";
+  $("bgclear").hidden = !url;
+}
+try { showBg(localStorage.getItem("loginBg")); } catch {}
+$("bgfile").onchange = async e => {
+  const file = e.target.files[0];
+  e.target.value = "";
+  if (!file) return;
+  try {
+    const img = await createImageBitmap(file);
+    const k = Math.min(1, 1600 / Math.max(img.width, img.height));
+    const c = document.createElement("canvas");
+    c.width = img.width * k; c.height = img.height * k;
+    c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+    const url = c.toDataURL("image/jpeg", 0.8);
+    showBg(url);
+    try { localStorage.setItem("loginBg", url); }
+    catch { alert("The background is showing now, but it couldn’t be saved. Try a smaller image."); }
+  } catch { alert("That image couldn’t be opened. Try a JPG or PNG."); }
+};
+$("bgclear").onclick = () => { try { localStorage.removeItem("loginBg"); } catch {} showBg(""); };
+
+onAuthStateChanged(auth, user => {
+  stops.forEach(s => s()); stops = []; items = []; custom = []; silence();
+  uid = user?.uid;
+  $("gate").hidden = !!user; $("app").hidden = !user;
+  categories(); render();
+  if (!user) return;
+  $("who").textContent = user.email;
+  stops = [
+    onSnapshot(collection(db, "users", uid, "reminders"), s => {
+      items = s.docs.map(d => ({ id: d.id, ...d.data() }));
+      if (ringing && !items.some(r => r.id === ringing.id && r.alarm && !r.done)) silence();
+      render();
+    }, fail),
+    onSnapshot(doc(db, "users", uid), s => { custom = s.data()?.categories || []; categories(); }, fail)
+  ];
+});
+
+const ref = id => doc(db, "users", uid, "reminders", id);
+const when = r => new Date(`${r.date}T${r.time}`);
+
+function categories() {
+  const all = ["Work", "Personal", ...custom], a = $("cat").value, b = $("filter").value;
+  const opts = all.map(c => `<option>${esc(c)}</option>`).join("");
+  $("cat").innerHTML = opts;
+  $("filter").innerHTML = `<option value="">All categories</option>` + opts;
+  if (all.includes(a)) $("cat").value = a;
+  if (all.includes(b)) $("filter").value = b;
+  render();
+}
+
+$("addcat").onclick = async () => {
+  const name = $("newcat").value.trim();
+  if (!name) return;
+  if (!["Work", "Personal", ...custom].includes(name)) {
+    setDoc(doc(db, "users", uid), { categories: arrayUnion(name) }, { merge: true }).catch(fail);
+    if (!custom.includes(name)) custom.push(name);
+    categories();
+  }
+  $("cat").value = name; $("newcat").value = "";
+};
+
+$("form").onsubmit = e => {
+  e.preventDefault();
+  const r = Object.fromEntries(new FormData(e.target));
+  r.urgency = Number(r.urgency); r.alarm = !!r.alarm; r.done = false;
+  if (r.alarm) allowAlerts();
+  addDoc(collection(db, "users", uid, "reminders"), r).catch(fail);
+  e.target.reset();
+};
+
+function render() {
+  const f = $("filter").value;
+  const shown = items.filter(r => !f || r.category === f).sort((a, b) =>
+    a.done - b.done || b.urgency - a.urgency || (a.deadline || a.date).localeCompare(b.deadline || b.date) || when(a) - when(b));
+  let group = "";
+  $("list").innerHTML = shown.map(r => {
+    const g = r.done ? "Done" : ["", "Low", "Medium", "High"][r.urgency] + " urgency";
+    const head = g === group ? "" : `<h2>${group = g}</h2>`;
+    const color = ["", "l", "m", "h"][r.urgency];
+    return `${head}<article class="item ${r.done ? "done" : ""}" style="--c:var(--${color})" data-id="${r.id}">
+      <input type="checkbox" aria-label="Done" ${r.done ? "checked" : ""}>
+      <div><b>${esc(r.reason)}</b>
+      <small>${esc(r.category)}, ${when(r).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}</small>
+      ${r.deadline ? `<small>Deadline: ${esc(r.deadline)}</small>` : ""}
+      <button data-act="alarm">${r.alarm ? "Alarm on" : "Set alarm"}</button><button data-act="cal">Add to calendar</button><button data-act="del">Delete</button></div></article>`;
+  }).join("") || "<p>No reminders here yet. Add one above.</p>";
+}
+$("filter").onchange = render;
+
+$("list").onclick = e => {
+  const id = e.target.closest(".item")?.dataset.id, r = items.find(x => x.id === id);
+  if (!r) return;
+  const act = e.target.dataset.act;
+  if (e.target.type === "checkbox") updateDoc(ref(id), { done: e.target.checked }).catch(fail);
+  if (act === "del" && confirm("Delete this reminder?")) deleteDoc(ref(id)).catch(fail);
+  if (act === "alarm") {
+    if (!r.alarm && when(r) < new Date()) return alert("That time has already passed.");
+    if (!r.alarm) allowAlerts();
+    updateDoc(ref(id), { alarm: !r.alarm }).catch(fail);
+  }
+  if (act === "cal") calendar(r);
+};
+
+// Phone calendar file: rings even when this page is closed
+function calendar(r) {
+  const stamp = d => d.toISOString().replace(/[-:]|\.\d{3}/g, "");
+  const title = r.reason.replace(/[\\;,]/g, "\\$&");
+  const ics = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Reminders//EN", "BEGIN:VEVENT", `UID:${r.id}`, `DTSTAMP:${stamp(new Date())}`, `DTSTART:${stamp(when(r))}`, `SUMMARY:${title}`,
+    "BEGIN:VALARM", "TRIGGER:PT0S", "ACTION:DISPLAY", `DESCRIPTION:${title}`, "END:VALARM", "END:VEVENT", "END:VCALENDAR"].join("\r\n");
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([ics], { type: "text/calendar" }));
+  a.download = "reminder.ics"; a.click();
+}
+
+function allowAlerts() {
+  audio ||= new AudioContext(); audio.resume();
+  if ("Notification" in window) Notification.requestPermission();
+}
+addEventListener("pointerdown", () => { audio ||= new AudioContext(); audio.resume(); });
+
+function beep() {
+  if (!audio) return;
+  const o = audio.createOscillator();
+  o.frequency.value = 880; o.connect(audio.destination);
+  o.start(); o.stop(audio.currentTime + 0.4);
+}
+function silence() { ringing = null; $("ring").hidden = true; }
+$("stop").onclick = () => { updateDoc(ref(ringing.id), { alarm: false }).catch(fail); silence(); };
+
+setInterval(() => {
+  if (ringing) { beep(); navigator.vibrate?.(300); return; }
+  ringing = items.find(r => r.alarm && !r.done && when(r) <= new Date()) || null;
+  if (!ringing) return;
+  $("ringtext").textContent = "Reminder: " + ringing.reason;
+  $("ring").hidden = false;
+  try { if (Notification.permission === "granted") new Notification("Reminder", { body: ringing.reason }); } catch {}
+}, 1000);
+</script>
+</body>
+</html>
