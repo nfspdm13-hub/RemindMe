@@ -81,6 +81,10 @@ textarea{font:inherit;color:var(--ink);background:var(--card);border:1px solid v
 #donewrap .completed{color:var(--l);font-size:1.5rem}
 #toast{position:fixed;left:12px;bottom:12px;background:var(--card);border:1px solid var(--line);padding:12px;border-radius:12px;z-index:6}
 .drop{max-height:75vh;overflow:auto}
+.pair{display:flex;gap:6px;margin:6px 0}.pair input{min-width:0;width:100%}.pair input:first-child{flex:0 0 35%}.pair button{flex:none}
+.item label.sub{display:flex;gap:8px;align-items:center;margin:4px 0;color:var(--ink)}.item .sub input{width:20px;height:20px}
+.sub input:checked+span{text-decoration:line-through;color:var(--soft)}.links a{display:block;color:var(--main)}
+#viewer{width:min(900px,96vw);padding:12px;background:var(--card)}#viewer iframe{width:100%;height:70vh;border:1px solid var(--line);background:#fff;margin-top:8px}
 </style>
 </head>
 <body>
@@ -120,6 +124,10 @@ textarea{font:inherit;color:var(--ink);background:var(--card);border:1px solid v
   <dialog id="dlg"><form id="form"><h2 class="wide" id="formtitle"></h2>
     <label class="wide">Reason<input name="reason" required maxlength="200"></label>
     <label class="wide">Notes (optional)<textarea name="notes" rows="3" maxlength="1000"></textarea></label>
+    <div class="wide"><strong>Subtasks</strong><div id="subs"></div><button type="button" id="addsub">+ Add subtask</button></div>
+    <div class="wide"><strong>Links to check the work</strong><div id="links"></div><button type="button" id="addlink">+ Add link</button></div>
+    <label class="wide">Documents (Word or Notepad, up to 900 KB each)<input type="file" id="docfile" multiple accept=".doc,.docx,.txt"></label>
+    <div class="wide" id="docs"></div>
     <label>Date<input type="date" name="date" required></label>
     <label>Time (optional)<input type="time" name="time"></label>
     <label>Deadline (optional)<input type="date" name="deadline"></label>
@@ -129,14 +137,16 @@ textarea{font:inherit;color:var(--ink);background:var(--card);border:1px solid v
     <label class="wide"><span><input type="checkbox" name="alarm" style="width:auto"> Set an alarm for this date and time</span></label>
     <button type="button" id="cancel">Cancel</button><button class="primary">Save reminder</button>
   </form></dialog>
+  <dialog id="viewer"><div class="bar"><strong id="vname"></strong><span><a id="vdown">Download</a> <button id="vclose">Close</button></span></div><iframe id="vframe" sandbox="" title="Document preview"></iframe></dialog>
 </main>
 <div id="toast" hidden>Reminder deleted <button id="undo">Undo</button></div>
 <div id="ring" role="alert" hidden><p id="ringtext"></p><button data-min="5">Snooze 5 min</button> <button data-min="10">Snooze 10 min</button> <button id="stop">Stop alarm</button></div>
 
+<script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js"></script>
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
 import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
-import { getFirestore, collection, doc, addDoc, updateDoc, deleteDoc, setDoc, onSnapshot, arrayUnion } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+import { getFirestore, collection, doc, addDoc, updateDoc, deleteDoc, setDoc, onSnapshot, arrayUnion, getDoc, Bytes } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 
 const app = initializeApp({
   apiKey: "AIzaSyAa2pxb_3e9qoHm34OjRt3h6EbLQyftvxk",
@@ -202,7 +212,7 @@ $("bgclear").onclick = () => { try { localStorage.removeItem("loginBg"); } catch
 
 onAuthStateChanged(auth, user => {
   stops.forEach(s => s()); stops = []; items = []; custom = []; silence();
-  uid = user?.uid; $("dlg").close(); $("menu").open = false;
+  uid = user?.uid; $("dlg").close(); $("viewer").close(); $("menu").open = false;
   $("gate").hidden = !!user; $("app").hidden = !user;
   categories(); render();
   if (!user) return;
@@ -219,6 +229,73 @@ onAuthStateChanged(auth, user => {
 
 const ref = id => doc(db, "users", uid, "reminders", id);
 const when = r => new Date(`${r.date}T${r.time || "23:59"}`);
+
+const fileRef = id => doc(db, "users", uid, "files", id);
+const fixUrl = s => {
+  try {
+    const u = new URL(/^[a-z][a-z0-9+.-]*:/i.test(s) ? s : "https://" + s);
+    return /^https?:$/.test(u.protocol) ? u.href : "";
+  } catch { return ""; }
+};
+function addRow(box, a = "", b = "", done = false) {
+  const [p, q] = box === "subs" ? ["Category", "Details or notes"] : ["Label", "Paste a URL"];
+  const row = document.createElement("div");
+  row.className = "pair"; row.dataset.done = done ? "1" : "";
+  row.innerHTML = `<input placeholder="${p}" aria-label="${p}" value="${esc(a)}"><input placeholder="${q}" aria-label="${q}" value="${esc(b)}"><button type="button" aria-label="Remove">✕</button>`;
+  row.querySelector("button").onclick = () => row.remove();
+  $(box).append(row);
+}
+const rows = box => [...$(box).children].map(row => {
+  const [a, b] = row.querySelectorAll("input");
+  return { a: a.value.trim(), b: b.value.trim(), done: !!row.dataset.done };
+}).filter(x => x.a || x.b);
+$("addsub").onclick = () => addRow("subs");
+$("addlink").onclick = () => addRow("links");
+
+let docs = [], oldDocs = [];
+function showDocs() {
+  $("docs").innerHTML = docs.map((f, i) => `<div class="pair"><span>📄 ${esc(f.name)}</span><button type="button" data-i="${i}" aria-label="Remove">✕</button></div>`).join("");
+}
+$("docs").onclick = e => {
+  if (e.target.dataset.i === undefined) return;
+  e.stopPropagation(); docs.splice(e.target.dataset.i, 1); showDocs();
+};
+$("docfile").onchange = async e => {
+  const picked = [...e.target.files];
+  e.target.value = "";
+  for (const file of picked) {
+    if (!/\.(docx?|txt)$/i.test(file.name)) alert(`${file.name}: only Word and .txt files can be added.`);
+    else if (file.size > 900 * 1024) alert(`${file.name} is larger than 900 KB.`);
+    else docs.push({ id: doc(collection(db, "users", uid, "files")).id, name: file.name, size: file.size, data: new Uint8Array(await file.arrayBuffer()) });
+  }
+  showDocs();
+};
+// Delete stored files that no other reminder (such as a repeat copy) still uses
+function dropFiles(files = [], exceptId) {
+  files.filter(f => !items.some(r => r.id !== exceptId && r.files?.some(x => x.id === f.id)))
+    .forEach(f => deleteDoc(fileRef(f.id)).catch(fail));
+}
+
+async function view(f) {
+  try {
+    const snap = await getDoc(fileRef(f.id));
+    if (!snap.exists()) return alert("This file is no longer stored.");
+    const bytes = snap.data().data.toUint8Array();
+    let html = "<p>This older .doc format can’t be previewed. Use Download to open it in Word.</p>";
+    if (/\.txt$/i.test(f.name)) {
+      const code = bytes[0] === 255 && bytes[1] === 254 ? "utf-16le" : "utf-8";
+      html = `<pre style="white-space:pre-wrap">${esc(new TextDecoder(code).decode(bytes))}</pre>`;
+    } else if (/\.docx$/i.test(f.name)) {
+      html = (await mammoth.convertToHtml({ arrayBuffer: bytes.slice().buffer })).value;
+    }
+    URL.revokeObjectURL($("vdown").href);
+    $("vdown").href = URL.createObjectURL(new Blob([bytes]));
+    $("vdown").download = $("vname").textContent = f.name;
+    $("vframe").srcdoc = `<body style="font-family:sans-serif;color:#000">${html}</body>`;
+    $("viewer").showModal();
+  } catch (e) { fail(e); }
+}
+$("vclose").onclick = () => $("viewer").close();
 
 function categories() {
   const all = ["Work", "Personal", ...custom], a = $("cat").value, b = $("filter").value;
@@ -247,6 +324,13 @@ $("form").onsubmit = e => {
   r.urgency = Number(r.urgency); r.alarm = !!r.alarm; r.snooze = 0; r.rang = ""; r.day = r.date.slice(8);
   if (r.alarm && !r.time) return alert("Add a time to use the alarm.");
   if (r.alarm) allowAlerts();
+  r.subtasks = rows("subs").map(x => ({ category: x.a, details: x.b, done: x.done }));
+  const links = rows("links");
+  if (links.some(x => !fixUrl(x.b))) return alert("Check your links. Each one needs a web address.");
+  r.links = links.map(x => ({ label: x.a, url: fixUrl(x.b) }));
+  docs.filter(f => f.data).forEach(f => setDoc(fileRef(f.id), { name: f.name, data: Bytes.fromUint8Array(f.data) }).catch(fail));
+  r.files = docs.map(({ id, name, size }) => ({ id, name, size }));
+  dropFiles(oldDocs.filter(o => !docs.some(f => f.id === o.id)), editing);
   if (editing) {
     if (ringing?.id === editing) silence();
     updateDoc(ref(editing), r).catch(fail);
@@ -271,6 +355,9 @@ function card(r) {
   return `<article class="item ${r.done ? "done" : ""}" style="--c:var(--${COLOR[r.urgency]})" data-id="${esc(r.id)}">
     <div class="body"><b>${esc(r.reason)}</b><span class="badge">${LEVEL[r.urgency]}</span><span class="left">${left(r)}</span>
     ${r.notes ? `<p class="notes">${esc(r.notes)}</p>` : ""}
+    ${(r.subtasks || []).map((s, i) => `<label class="sub"><input type="checkbox" data-sub="${i}" ${s.done ? "checked" : ""}><span><strong>${esc(s.category)}</strong> ${esc(s.details)}</span></label>`).join("")}
+    <div class="links">${(r.links || []).filter(l => fixUrl(l.url)).map(l => `<a href="${esc(fixUrl(l.url))}" target="_blank" rel="noopener noreferrer">🔗 ${esc(l.label || l.url)}</a>`).join("")}</div>
+    ${(r.files || []).map(f => btn("file:" + esc(f.id), "📄 " + esc(f.name), "View document")).join("")}
     <small>${esc(when(r).toLocaleString([], r.time ? { dateStyle: "medium", timeStyle: "short" } : { dateStyle: "medium" }))}${r.repeat ? " 🔁" : ""}</small>
     ${r.deadline ? `<small>Deadline: ${esc(r.deadline)}</small>` : ""}
     ${r.done ? "" : btn("alarm", r.alarm ? "⏰" : "🔕", r.alarm ? "Turn alarm off" : "Set alarm")}${btn("edit", "✏️", "Edit")}${btn("del", "🗑️", "Delete")}</div><input type="checkbox" aria-label="Done" ${r.done ? "checked" : ""}></article>`;
@@ -279,7 +366,7 @@ let onlyDue = false;
 function render() {
   const f = $("filter").value;
   const q = $("search").value.trim().toLowerCase();
-  const shown = items.filter(r => (!f || r.category === f) && (!q || `${r.reason} ${r.notes || ""}`.toLowerCase().includes(q)) && (!onlyDue || urgentNow(r))).sort((a, b) =>
+  const shown = items.filter(r => (!f || r.category === f) && (!q || `${r.reason} ${r.notes || ""} ${(r.subtasks || []).map(s => s.category + " " + s.details).join(" ")}`.toLowerCase().includes(q)) && (!onlyDue || urgentNow(r))).sort((a, b) =>
     b.urgency - a.urgency || (a.deadline || a.date).localeCompare(b.deadline || b.date) || when(a) - when(b));
   const open = shown.filter(r => !r.done), done = shown.filter(r => r.done);
   const late = items.filter(r => !r.done && target(r) < new Date()).length;
@@ -304,12 +391,16 @@ $("list").onclick = $("donebox").onclick = e => {
   const id = e.target.closest(".item")?.dataset.id, r = items.find(x => x.id === id);
   if (!r) return;
   const act = e.target.dataset.act;
-  if (e.target.type === "checkbox") {
+  if (e.target.dataset.sub !== undefined) {
+    const subtasks = r.subtasks.map((s, i) => i == e.target.dataset.sub ? { ...s, done: e.target.checked } : s);
+    updateDoc(ref(id), { subtasks }).catch(fail);
+  } else if (e.target.type === "checkbox") {
     const done = e.target.checked;
     if (done && r.repeat) addNext(r);
     updateDoc(ref(id), done ? { done, repeat: "" } : { done }).catch(fail);
   }
   if (act === "edit") openForm(r);
+  if (act?.startsWith("file:")) view(r.files.find(f => f.id === act.slice(5)));
   if (act === "del") remove(r);
   if (act === "alarm") {
     if (!r.alarm && !r.time) return alert("This reminder has no time, so an alarm can’t be set.");
@@ -330,16 +421,19 @@ function addNext({ id, ...r }) {
   };
   let date = r.date, deadline = r.deadline;
   do { date = step(date); if (deadline) deadline = step(deadline); } while (when({ ...r, date }) < new Date());
-  addDoc(collection(db, "users", uid, "reminders"), { ...r, date, deadline, day: String(day), done: false, snooze: 0, rang: "" }).catch(fail);
+  addDoc(collection(db, "users", uid, "reminders"), { ...r, subtasks: (r.subtasks || []).map(s => ({ ...s, done: false })), date, deadline, day: String(day), done: false, snooze: 0, rang: "" }).catch(fail);
 }
 let removed, timer;
 function remove({ id, ...data }) {
   removed = { id, data, uid };
   deleteDoc(ref(id)).catch(fail);
+  const owner = uid;
+  removed.purge = setTimeout(() => { if (uid === owner) dropFiles(data.files, id); }, 8000);
   $("toast").hidden = false;
   clearTimeout(timer); timer = setTimeout(() => $("toast").hidden = true, 7000);
 }
 $("undo").onclick = () => {
+  clearTimeout(removed.purge);
   if (removed.uid === uid) setDoc(ref(removed.id), removed.data).catch(fail);
   $("toast").hidden = true;
 };
@@ -375,6 +469,10 @@ function openForm(r) {
     for (const k of ["repeat", "reason", "notes", "date", "time", "deadline", "urgency", "category"]) form.elements[k].value = r[k] ?? "";
     form.elements.alarm.checked = r.alarm;
   }
+  $("subs").innerHTML = $("links").innerHTML = "";
+  (r?.subtasks || []).forEach(s => addRow("subs", s.category, s.details, s.done));
+  (r?.links || []).forEach(l => addRow("links", l.label, l.url));
+  oldDocs = r?.files || []; docs = [...oldDocs]; showDocs();
   $("dlg").showModal();
 }
 $("add").onclick = () => openForm();
@@ -405,6 +503,10 @@ $("restorefile").onchange = async e => {
       const r = Object.fromEntries(FIELDS.map(k => [k, String(x[k] ?? "")]));
       r.urgency = [1, 2, 3].includes(x.urgency) ? x.urgency : 2;
       r.done = !!x.done; r.alarm = !!x.alarm;
+      const list = v => Array.isArray(v) ? v : [], str = v => String(v ?? "");
+      r.subtasks = list(x.subtasks).map(t => ({ category: str(t.category), details: str(t.details), done: !!t.done }));
+      r.links = list(x.links).map(l => ({ label: str(l.label), url: str(l.url) }));
+      r.files = list(x.files).map(f => ({ id: str(f.id).replaceAll("/", ""), name: str(f.name), size: Number(f.size) || 0 }));
       return setDoc(ref(String(x.id).replaceAll("/", "")), r);
     }));
     alert("Backup restored.");
