@@ -6,10 +6,10 @@
 <title>RemindMe</title>
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@500;800&family=Figtree:wght@400;600&display=swap" rel="stylesheet">
 <style>
-:root{color-scheme:light dark;--bg:#eef1f8;--card:#fff;--ink:#17203d;--soft:#5b6482;--line:#cfd5e6;--main:#3347c4;--h:#d6304a;--m:#c77700;--l:#16856b}
-@media(prefers-color-scheme:dark){:root{--bg:#10142a;--card:#1a2040;--ink:#eef0fa;--soft:#a6adcb;--line:#333b66;--main:#6f83f5;--h:#ff6b81;--m:#ffb13d;--l:#45c9a8}}
+:root{color-scheme:light dark;--bg:#eef1f8;--card:#fff;--ink:#17203d;--soft:#5b6482;--line:#cfd5e6;--main:#3347c4;--h:#d11f1f;--m:#d96500;--l:#17823b}
+@media(prefers-color-scheme:dark){:root{--bg:#10142a;--card:#1a2040;--ink:#eef0fa;--soft:#a6adcb;--line:#333b66;--main:#6f83f5;--h:#ff6b6b;--m:#ff9f33;--l:#4cd471}}
 *{box-sizing:border-box}[hidden]{display:none!important}
-body{margin:0 auto;max-width:720px;padding:20px 16px 60px;background:var(--bg);color:var(--ink);font:16px/1.5 Figtree,system-ui,sans-serif}
+body{margin:0 auto;max-width:1200px;padding:20px 16px 60px;background:var(--bg);color:var(--ink);font:16px/1.5 Figtree,system-ui,sans-serif}
 h1,h2{font-family:"Bricolage Grotesque",system-ui,sans-serif;line-height:1.1}h1{font-size:2rem;font-weight:800;margin:0 0 12px}h2{font-size:1.2rem;margin:24px 0 8px}
 button,input,select{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px 10px}
 button{cursor:pointer;font-weight:600}.primary{background:var(--main);border-color:var(--main);color:#fff}
@@ -40,6 +40,13 @@ details{margin-top:16px}summary{cursor:pointer;font-weight:600}details form{marg
 .row{display:flex;gap:6px}#addcat{width:44px;flex:none;font-size:1.3rem;padding:0}
 .item{align-items:center}.item b{font-size:1.3rem}.item small{font-size:1rem}
 .item input{width:32px;height:32px}
+.now{font-size:1.35rem;font-weight:600}
+#list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:16px;align-items:start;margin-top:16px}
+.column{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px}
+.column h2{margin:0 0 4px;overflow-wrap:anywhere}.column h3{margin:12px 0 6px;font-size:1rem}
+.column .item{border:1px solid var(--line);border-left:8px solid var(--c)}
+.column h3,.item b{color:var(--c)}.done b{color:var(--soft)}
+#list>p{margin:0}
 </style>
 </head>
 <body>
@@ -102,7 +109,7 @@ $("out").onclick = () => signOut(auth);
 // Clock and local temperature
 let temp = "";
 function tick() {
-  const text = new Date().toLocaleString([], { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) + temp;
+  const text = new Date().toLocaleString([], { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit", second: "2-digit" }) + temp;
   document.querySelectorAll(".now").forEach(el => el.textContent = text);
 }
 function weather() {
@@ -197,16 +204,21 @@ function render() {
   const f = $("filter").value;
   const shown = items.filter(r => !f || r.category === f).sort((a, b) =>
     a.done - b.done || b.urgency - a.urgency || (a.deadline || a.date).localeCompare(b.deadline || b.date) || when(a) - when(b));
-  let group = "";
-  $("list").innerHTML = shown.map(r => {
+  const names = [...new Set(["Work", "Personal", ...custom, ...shown.map(r => r.category)])];
+  $("list").innerHTML = names.map(name => {
+    const mine = shown.filter(r => r.category === name);
+    if (!mine.length) return "";
+    let group = "";
+    return `<section class="column"><h2>${esc(name)}</h2>` + mine.map(r => {
     const g = r.done ? "Done" : ["", "Low", "Medium", "High"][r.urgency] + " urgency";
-    const head = g === group ? "" : `<h2 class="group">${group = g}</h2>`;
     const color = ["", "l", "m", "h"][r.urgency];
+    const head = g === group ? "" : `<h3 style="--c:var(--${r.done ? "soft" : color})">${group = g}</h3>`;
     return `${head}<article class="item ${r.done ? "done" : ""}" style="--c:var(--${color})" data-id="${r.id}">
       <div><b>${esc(r.reason)}</b>
-      <small>${esc(r.category)}, ${when(r).toLocaleString([], r.time ? { dateStyle: "medium", timeStyle: "short" } : { dateStyle: "medium" })}</small>
+      <small>${when(r).toLocaleString([], r.time ? { dateStyle: "medium", timeStyle: "short" } : { dateStyle: "medium" })}</small>
       ${r.deadline ? `<small>Deadline: ${esc(r.deadline)}</small>` : ""}
       <button data-act="alarm">${r.alarm ? "Alarm on" : "Set alarm"}</button><button data-act="cal">Add to calendar</button><button data-act="del">Delete</button></div><input type="checkbox" aria-label="Done" ${r.done ? "checked" : ""}></article>`;
+  }).join("") + "</section>";
   }).join("") || `<p class="panel">No reminders here yet. Add one below.</p>`;
 }
 $("filter").onchange = render;
