@@ -30,12 +30,24 @@ label{display:grid;font-size:.9rem;color:var(--soft)}label input,label select{wi
 .pick{position:relative;cursor:pointer;text-decoration:underline;align-content:center}
 .pick input{position:absolute;inset:0;opacity:0;cursor:pointer}
 .pick:focus-within{outline:2px solid var(--main)}
+#bg{position:fixed;inset:0;z-index:-1;background:var(--bg) center/cover}
+#gate{background:none}
+.panel,summary{background:var(--card);border-radius:14px;padding:12px 16px}
+header h1{margin:0}.now{margin:4px 0 12px;color:var(--soft)}
+h2.group{display:table;background:var(--card);padding:4px 12px;border-radius:8px}
+.bar h2{margin:0}div.bar.panel{margin:16px 0 0}
+details{margin-top:16px}summary{cursor:pointer;font-weight:600}details form{margin-top:8px}
+.row{display:flex;gap:6px}#addcat{width:44px;flex:none;font-size:1.3rem;padding:0}
+.item{align-items:center}.item b{font-size:1.3rem}.item small{font-size:1rem}
+.item input{width:32px;height:32px}
 </style>
 </head>
 <body>
+<div id="bg"></div>
 <div id="gate">
   <div class="login">
     <h1>RemindMe</h1>
+    <p class="now"></p>
     <p>Sign in to see your reminders on any device.</p>
     <button class="primary" id="in">Sign in with Google</button>
     <div class="bgtools">
@@ -46,22 +58,22 @@ label{display:grid;font-size:.9rem;color:var(--soft)}label input,label select{wi
 </div>
 
 <main id="app" hidden>
-  <h1>RemindMe</h1>
-  <div class="bar"><small id="who"></small><button id="out">Sign out</button></div>
-  <h2>Add a reminder</h2>
+  <header class="panel"><h1>RemindMe</h1><p class="now"></p>
+    <div class="bar"><small id="who"></small><button id="out">Sign out</button></div></header>
+  <div class="bar panel"><h2>Your reminders</h2><select id="filter" aria-label="Filter by category"></select></div>
+  <div id="list"></div>
+  <details><summary>+ Add a reminder</summary>
   <form id="form">
     <label class="wide">Reason<input name="reason" required maxlength="200"></label>
     <label>Date<input type="date" name="date" required></label>
-    <label>Time<input type="time" name="time" required></label>
+    <label>Time (optional)<input type="time" name="time"></label>
     <label>Deadline (optional)<input type="date" name="deadline"></label>
     <label>Urgency<select name="urgency"><option value="3">High</option><option value="2" selected>Medium</option><option value="1">Low</option></select></label>
-    <label>Category<select name="category" id="cat"></select></label>
-    <label>New category<span class="bar" style="flex-wrap:nowrap"><input id="newcat" maxlength="30"><button type="button" id="addcat">Add</button></span></label>
+    <label>Category<span class="row"><select name="category" id="cat"></select><button type="button" id="addcat" aria-label="Add a category" title="Add a category">+</button></span></label>
     <label class="wide"><span><input type="checkbox" name="alarm" style="width:auto"> Set an alarm for this date and time</span></label>
     <button class="primary wide">Save reminder</button>
   </form>
-  <div class="bar"><h2>Your reminders</h2><select id="filter" aria-label="Filter by category"></select></div>
-  <div id="list"></div>
+  </details>
 </main>
 <div id="ring" role="alert" hidden><p id="ringtext"></p><button id="stop">Stop alarm</button></div>
 
@@ -87,9 +99,28 @@ let uid, items = [], custom = [], stops = [], ringing = null, audio;
 $("in").onclick = () => signInWithPopup(auth, new GoogleAuthProvider()).catch(fail);
 $("out").onclick = () => signOut(auth);
 
+// Clock and local temperature
+let temp = "";
+function tick() {
+  const text = new Date().toLocaleString([], { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) + temp;
+  document.querySelectorAll(".now").forEach(el => el.textContent = text);
+}
+function weather() {
+  navigator.geolocation?.getCurrentPosition(async ({ coords }) => {
+    try {
+      const res = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${coords.latitude.toFixed(2)}&longitude=${coords.longitude.toFixed(2)}&current=temperature_2m`);
+      const data = await res.json();
+      temp = `, ${Math.round(data.current.temperature_2m)}°C`;
+      tick();
+    } catch {}
+  });
+}
+tick(); weather();
+setInterval(tick, 1000); setInterval(weather, 15 * 60 * 1000);
+
 // Login background, saved in this browser only
 function showBg(url) {
-  $("gate").style.backgroundImage = url ? `url("${url}")` : "";
+  $("bg").style.backgroundImage = url ? `url("${url}")` : "";
   $("bgclear").hidden = !url;
 }
 try { showBg(localStorage.getItem("loginBg")); } catch {}
@@ -129,7 +160,7 @@ onAuthStateChanged(auth, user => {
 });
 
 const ref = id => doc(db, "users", uid, "reminders", id);
-const when = r => new Date(`${r.date}T${r.time}`);
+const when = r => new Date(`${r.date}T${r.time || "23:59"}`);
 
 function categories() {
   const all = ["Work", "Personal", ...custom], a = $("cat").value, b = $("filter").value;
@@ -142,20 +173,21 @@ function categories() {
 }
 
 $("addcat").onclick = async () => {
-  const name = $("newcat").value.trim();
+  const name = prompt("New category name")?.trim().slice(0, 30);
   if (!name) return;
   if (!["Work", "Personal", ...custom].includes(name)) {
     setDoc(doc(db, "users", uid), { categories: arrayUnion(name) }, { merge: true }).catch(fail);
     if (!custom.includes(name)) custom.push(name);
     categories();
   }
-  $("cat").value = name; $("newcat").value = "";
+  $("cat").value = name;
 };
 
 $("form").onsubmit = e => {
   e.preventDefault();
   const r = Object.fromEntries(new FormData(e.target));
   r.urgency = Number(r.urgency); r.alarm = !!r.alarm; r.done = false;
+  if (r.alarm && !r.time) return alert("Add a time to use the alarm.");
   if (r.alarm) allowAlerts();
   addDoc(collection(db, "users", uid, "reminders"), r).catch(fail);
   e.target.reset();
@@ -168,15 +200,14 @@ function render() {
   let group = "";
   $("list").innerHTML = shown.map(r => {
     const g = r.done ? "Done" : ["", "Low", "Medium", "High"][r.urgency] + " urgency";
-    const head = g === group ? "" : `<h2>${group = g}</h2>`;
+    const head = g === group ? "" : `<h2 class="group">${group = g}</h2>`;
     const color = ["", "l", "m", "h"][r.urgency];
     return `${head}<article class="item ${r.done ? "done" : ""}" style="--c:var(--${color})" data-id="${r.id}">
-      <input type="checkbox" aria-label="Done" ${r.done ? "checked" : ""}>
       <div><b>${esc(r.reason)}</b>
-      <small>${esc(r.category)}, ${when(r).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}</small>
+      <small>${esc(r.category)}, ${when(r).toLocaleString([], r.time ? { dateStyle: "medium", timeStyle: "short" } : { dateStyle: "medium" })}</small>
       ${r.deadline ? `<small>Deadline: ${esc(r.deadline)}</small>` : ""}
-      <button data-act="alarm">${r.alarm ? "Alarm on" : "Set alarm"}</button><button data-act="cal">Add to calendar</button><button data-act="del">Delete</button></div></article>`;
-  }).join("") || "<p>No reminders here yet. Add one above.</p>";
+      <button data-act="alarm">${r.alarm ? "Alarm on" : "Set alarm"}</button><button data-act="cal">Add to calendar</button><button data-act="del">Delete</button></div><input type="checkbox" aria-label="Done" ${r.done ? "checked" : ""}></article>`;
+  }).join("") || `<p class="panel">No reminders here yet. Add one below.</p>`;
 }
 $("filter").onchange = render;
 
@@ -187,6 +218,7 @@ $("list").onclick = e => {
   if (e.target.type === "checkbox") updateDoc(ref(id), { done: e.target.checked }).catch(fail);
   if (act === "del" && confirm("Delete this reminder?")) deleteDoc(ref(id)).catch(fail);
   if (act === "alarm") {
+    if (!r.alarm && !r.time) return alert("This reminder has no time, so an alarm can’t be set.");
     if (!r.alarm && when(r) < new Date()) return alert("That time has already passed.");
     if (!r.alarm) allowAlerts();
     updateDoc(ref(id), { alarm: !r.alarm }).catch(fail);
@@ -198,8 +230,8 @@ $("list").onclick = e => {
 function calendar(r) {
   const stamp = d => d.toISOString().replace(/[-:]|\.\d{3}/g, "");
   const title = r.reason.replace(/[\\;,]/g, "\\$&");
-  const ics = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Reminders//EN", "BEGIN:VEVENT", `UID:${r.id}`, `DTSTAMP:${stamp(new Date())}`, `DTSTART:${stamp(when(r))}`, `SUMMARY:${title}`,
-    "BEGIN:VALARM", "TRIGGER:PT0S", "ACTION:DISPLAY", `DESCRIPTION:${title}`, "END:VALARM", "END:VEVENT", "END:VCALENDAR"].join("\r\n");
+  const ics = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Reminders//EN", "BEGIN:VEVENT", `UID:${r.id}`, `DTSTAMP:${stamp(new Date())}`, r.time ? `DTSTART:${stamp(when(r))}` : `DTSTART;VALUE=DATE:${r.date.replaceAll("-", "")}`, `SUMMARY:${title}`,
+    "BEGIN:VALARM", r.time ? "TRIGGER:PT0S" : "TRIGGER:PT9H", "ACTION:DISPLAY", `DESCRIPTION:${title}`, "END:VALARM", "END:VEVENT", "END:VCALENDAR"].join("\r\n");
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([ics], { type: "text/calendar" }));
   a.download = "reminder.ics"; a.click();
