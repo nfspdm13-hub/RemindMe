@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>RemindMe</title>
+<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-192.png">
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@500;800&family=Figtree:wght@400;600&display=swap" rel="stylesheet">
 <style>
 :root{color-scheme:light dark;--bg:#eef1f8;--card:#fff;--ink:#17203d;--soft:#5b6482;--line:#cfd5e6;--main:#3347c4;--h:#d11f1f;--m:#d96500;--l:#17823b}
@@ -69,6 +70,17 @@ textarea{font:inherit;color:var(--ink);background:var(--card);border:1px solid v
 #donebox .completed{color:var(--l);font-size:1.7rem;margin:28px 0 12px}
 #donebox .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:16px;align-items:start}
 #donebox .column{margin:0}#donebox .item{margin-bottom:14px}
+/* v2 */
+:root{--bg:light-dark(#eef1f8,#10142a);--card:light-dark(#fff,#1a2040);--ink:light-dark(#17203d,#eef0fa);--soft:light-dark(#4d5678,#b6bddb);--line:light-dark(#cfd5e6,#333b66);--h:light-dark(#d11f1f,#ff6b6b);--m:light-dark(#b85400,#ff9f33);--l:light-dark(#137033,#4cd471);--glass:light-dark(#fff9,#10142a99);--glass2:light-dark(#fffd,#1a2040dd)}
+#bg{inset:-24px}.now strong{display:block;font:800 2.6rem/1.1 "Bricolage Grotesque",sans-serif}.now{font-size:1.05rem}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:16px;margin-top:16px}
+.grid .column{height:30rem;overflow:auto;margin:0}.grid>p{grid-column:1/-1}
+.item .body b{color:var(--ink)}.badge{display:inline-block;border:2px solid var(--c);color:var(--c);border-radius:99px;padding:0 8px;font-size:.8rem;font-weight:600}
+.left{font-weight:600;margin-left:6px}.item button{font-size:1.1rem}
+.tools2{margin-top:12px}#search{flex:1;min-width:180px}#today[aria-pressed=true]{background:var(--main);color:#fff}
+#donewrap .completed{color:var(--l);font-size:1.5rem}
+#toast{position:fixed;left:12px;bottom:12px;background:var(--card);border:1px solid var(--line);padding:12px;border-radius:12px;z-index:6}
+.drop{max-height:75vh;overflow:auto}
 </style>
 </head>
 <body>
@@ -92,27 +104,34 @@ textarea{font:inherit;color:var(--ink);background:var(--card);border:1px solid v
       <button id="add" class="primary" aria-label="Add a reminder" title="Add a reminder">+</button>
       <details id="menu"><summary aria-label="Settings" title="Settings">⚙️</summary>
         <div class="drop"><small id="who"></small>
+          <label>Theme<select id="theme"><option value="light dark">Auto</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
+          <label>Accent color<input type="color" id="accent" value="#3347c4"></label>
+          <label>Dim background<input type="range" id="dim" min="0" max="70" value="0"></label>
+          <label>Blur background<input type="range" id="blur" min="0" max="16" value="0"></label>
           <button id="backup">Download backup</button>
           <button id="restore">Restore backup</button>
           <input type="file" id="restorefile" accept=".json,application/json" hidden>
           <button id="out">Sign out</button></div></details>
     </div></header>
   <div class="bar panel"><h2>Your reminders</h2><select id="filter" aria-label="Filter by category"></select></div>
-  <div id="list"></div>
-  <div id="donebox"></div>
+  <div class="bar tools2"><button id="today"></button><input type="search" id="search" placeholder="Search title or notes" aria-label="Search reminders"></div>
+  <div id="list" class="grid"></div>
+  <details id="donewrap"><summary class="completed">Completed Task</summary><div id="donebox" class="grid"></div></details>
   <dialog id="dlg"><form id="form"><h2 class="wide" id="formtitle"></h2>
     <label class="wide">Reason<input name="reason" required maxlength="200"></label>
     <label class="wide">Notes (optional)<textarea name="notes" rows="3" maxlength="1000"></textarea></label>
     <label>Date<input type="date" name="date" required></label>
     <label>Time (optional)<input type="time" name="time"></label>
     <label>Deadline (optional)<input type="date" name="deadline"></label>
+    <label>Repeat<select name="repeat"><option value="">Never</option><option value="day">Daily</option><option value="week">Weekly</option><option value="month">Monthly</option></select></label>
     <label>Urgency<select name="urgency"><option value="3">High</option><option value="2" selected>Medium</option><option value="1">Low</option></select></label>
     <label>Category<span class="row"><select name="category" id="cat"></select><button type="button" id="addcat" aria-label="Add a category" title="Add a category">+</button></span></label>
     <label class="wide"><span><input type="checkbox" name="alarm" style="width:auto"> Set an alarm for this date and time</span></label>
     <button type="button" id="cancel">Cancel</button><button class="primary">Save reminder</button>
   </form></dialog>
 </main>
-<div id="ring" role="alert" hidden><p id="ringtext"></p><button id="stop">Stop alarm</button></div>
+<div id="toast" hidden>Reminder deleted <button id="undo">Undo</button></div>
+<div id="ring" role="alert" hidden><p id="ringtext"></p><button data-min="5">Snooze 5 min</button> <button data-min="10">Snooze 10 min</button> <button id="stop">Stop alarm</button></div>
 
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
@@ -139,8 +158,10 @@ $("out").onclick = () => signOut(auth);
 // Clock and local temperature
 let temp = "";
 function tick() {
-  const text = new Date().toLocaleString([], { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit", second: "2-digit" }) + temp;
-  document.querySelectorAll(".now").forEach(el => el.textContent = text);
+  const now = new Date();
+  const time = now.toLocaleTimeString([], { hour: "numeric", minute: "2-digit", second: "2-digit" });
+  const date = now.toLocaleDateString([], { weekday: "long", month: "long", day: "numeric" });
+  document.querySelectorAll(".now").forEach(el => el.innerHTML = `<strong>${time}</strong>${date}${temp}`);
 }
 function weather() {
   navigator.geolocation?.getCurrentPosition(async ({ coords }) => {
@@ -189,7 +210,7 @@ onAuthStateChanged(auth, user => {
   stops = [
     onSnapshot(collection(db, "users", uid, "reminders"), s => {
       items = s.docs.map(d => ({ id: d.id, ...d.data() }));
-      if (ringing && !items.some(r => r.id === ringing.id && r.alarm && !r.done)) silence();
+      if (ringing && !items.some(r => r.id === ringing.id && due(r))) silence();
       render();
     }, fail),
     onSnapshot(doc(db, "users", uid), s => { custom = s.data()?.categories || []; categories(); }, fail)
@@ -223,7 +244,7 @@ $("addcat").onclick = async () => {
 $("form").onsubmit = e => {
   e.preventDefault();
   const r = Object.fromEntries(new FormData(e.target));
-  r.urgency = Number(r.urgency); r.alarm = !!r.alarm;
+  r.urgency = Number(r.urgency); r.alarm = !!r.alarm; r.snooze = 0; r.rang = ""; r.day = r.date.slice(8);
   if (r.alarm && !r.time) return alert("Add a time to use the alarm.");
   if (r.alarm) allowAlerts();
   if (editing) {
@@ -234,19 +255,37 @@ $("form").onsubmit = e => {
 };
 
 const LEVEL = ["", "Low", "Medium", "High"], COLOR = ["", "l", "m", "h"];
-function card(r) {
-  return `<article class="item ${r.done ? "done" : ""}" style="--c:var(--${COLOR[r.urgency]})" data-id="${esc(r.id)}">
-    <div><b>${esc(r.reason)}</b>
-    ${r.notes ? `<p class="notes">${esc(r.notes)}</p>` : ""}
-    <small>${esc(when(r).toLocaleString([], r.time ? { dateStyle: "medium", timeStyle: "short" } : { dateStyle: "medium" }))}</small>
-    ${r.deadline ? `<small>Deadline: ${esc(r.deadline)}</small>` : ""}
-    ${r.done ? "" : `<button data-act="alarm">${r.alarm ? "Alarm on" : "Set alarm"}</button>`}<button data-act="edit">Edit</button><button data-act="del">Delete</button></div><input type="checkbox" aria-label="Done" ${r.done ? "checked" : ""}></article>`;
+const stampOf = r => r.date + "T" + r.time;
+const due = r => r.alarm && !r.done && r.time && r.rang !== stampOf(r) && Date.now() >= (r.snooze || +when(r));
+const target = r => r.deadline ? new Date(r.deadline + "T23:59") : when(r);
+const urgentNow = r => !r.done && (target(r) < new Date() || target(r).toDateString() === new Date().toDateString());
+function left(r) {
+  if (r.done) return "";
+  const ms = target(r) - Date.now(), a = Math.abs(ms);
+  const [n, u] = a >= 864e5 ? [Math.floor(a / 864e5), "day"] : a >= 36e5 ? [Math.floor(a / 36e5), "hour"] : [Math.ceil(a / 6e4), "minute"];
+  const t = `${n} ${u}${n === 1 ? "" : "s"}`;
+  return ms < 0 ? `Overdue by ${t}` : `${r.deadline ? "Deadline" : "Due"} in ${t}`;
 }
+function card(r) {
+  const btn = (act, icon, name) => `<button data-act="${act}" title="${name}" aria-label="${name}">${icon}</button>`;
+  return `<article class="item ${r.done ? "done" : ""}" style="--c:var(--${COLOR[r.urgency]})" data-id="${esc(r.id)}">
+    <div class="body"><b>${esc(r.reason)}</b><span class="badge">${LEVEL[r.urgency]}</span><span class="left">${left(r)}</span>
+    ${r.notes ? `<p class="notes">${esc(r.notes)}</p>` : ""}
+    <small>${esc(when(r).toLocaleString([], r.time ? { dateStyle: "medium", timeStyle: "short" } : { dateStyle: "medium" }))}${r.repeat ? " 🔁" : ""}</small>
+    ${r.deadline ? `<small>Deadline: ${esc(r.deadline)}</small>` : ""}
+    ${r.done ? "" : btn("alarm", r.alarm ? "⏰" : "🔕", r.alarm ? "Turn alarm off" : "Set alarm")}${btn("edit", "✏️", "Edit")}${btn("del", "🗑️", "Delete")}</div><input type="checkbox" aria-label="Done" ${r.done ? "checked" : ""}></article>`;
+}
+let onlyDue = false;
 function render() {
   const f = $("filter").value;
-  const shown = items.filter(r => !f || r.category === f).sort((a, b) =>
+  const q = $("search").value.trim().toLowerCase();
+  const shown = items.filter(r => (!f || r.category === f) && (!q || `${r.reason} ${r.notes || ""}`.toLowerCase().includes(q)) && (!onlyDue || urgentNow(r))).sort((a, b) =>
     b.urgency - a.urgency || (a.deadline || a.date).localeCompare(b.deadline || b.date) || when(a) - when(b));
   const open = shown.filter(r => !r.done), done = shown.filter(r => r.done);
+  const late = items.filter(r => !r.done && target(r) < new Date()).length;
+  $("today").textContent = `${items.filter(urgentNow).length - late} due today, ${late} overdue`;
+  $("today").setAttribute("aria-pressed", onlyDue);
+  if (q && done.length) $("donewrap").open = true;
   $("list").innerHTML = [...new Set(["Work", "Personal", ...custom, ...open.map(r => r.category)])].map(name => {
     let level = 0;
     const cards = open.filter(r => r.category === name).map(r => {
@@ -254,10 +293,10 @@ function render() {
       return head + card(r);
     }).join("");
     return cards && `<section class="column"><h2>${esc(name)}</h2>${cards}</section>`;
-  }).join("") || `<p class="panel">No ongoing reminders. Tap + to add one.</p>`;
+  }).join("") || `<p class="panel">Nothing to show here. Tap + to add a reminder.</p>`;
   const names = [...new Set(done.map(r => r.category))].sort();
-  $("donebox").innerHTML = done.length ? `<h2 class="completed group">Completed Task</h2><div class="grid">${names.map(name =>
-    `<section class="column"><h2>${esc(name)}</h2>${done.filter(r => r.category === name).map(card).join("")}</section>`).join("")}</div>` : "";
+  $("donebox").innerHTML = [...new Set(done.map(r => r.category))].sort().map(name =>
+    `<section class="column"><h2>${esc(name)}</h2>${done.filter(r => r.category === name).map(card).join("")}</section>`).join("") || "<p>No completed tasks.</p>";
 }
 $("filter").onchange = render;
 
@@ -265,16 +304,65 @@ $("list").onclick = $("donebox").onclick = e => {
   const id = e.target.closest(".item")?.dataset.id, r = items.find(x => x.id === id);
   if (!r) return;
   const act = e.target.dataset.act;
-  if (e.target.type === "checkbox") updateDoc(ref(id), { done: e.target.checked }).catch(fail);
+  if (e.target.type === "checkbox") {
+    const done = e.target.checked;
+    if (done && r.repeat) addNext(r);
+    updateDoc(ref(id), done ? { done, repeat: "" } : { done }).catch(fail);
+  }
   if (act === "edit") openForm(r);
-  if (act === "del" && confirm("Delete this reminder?")) deleteDoc(ref(id)).catch(fail);
+  if (act === "del") remove(r);
   if (act === "alarm") {
     if (!r.alarm && !r.time) return alert("This reminder has no time, so an alarm can’t be set.");
     if (!r.alarm && when(r) < new Date()) return alert("That time has already passed.");
     if (!r.alarm) allowAlerts();
-    updateDoc(ref(id), { alarm: !r.alarm }).catch(fail);
+    updateDoc(ref(id), { alarm: !r.alarm, snooze: 0, rang: "" }).catch(fail);
   }
 };
+function addNext({ id, ...r }) {
+  const day = Number(r.day) || Number(r.date.slice(8));
+  const step = d => {
+    const x = new Date(d + "T12:00");
+    if (r.repeat === "month") {
+      x.setDate(1); x.setMonth(x.getMonth() + 1);
+      x.setDate(Math.min(day, new Date(x.getFullYear(), x.getMonth() + 1, 0).getDate()));
+    } else x.setDate(x.getDate() + (r.repeat === "week" ? 7 : 1));
+    return x.toLocaleDateString("en-CA");
+  };
+  let date = r.date, deadline = r.deadline;
+  do { date = step(date); if (deadline) deadline = step(deadline); } while (when({ ...r, date }) < new Date());
+  addDoc(collection(db, "users", uid, "reminders"), { ...r, date, deadline, day: String(day), done: false, snooze: 0, rang: "" }).catch(fail);
+}
+let removed, timer;
+function remove({ id, ...data }) {
+  removed = { id, data, uid };
+  deleteDoc(ref(id)).catch(fail);
+  $("toast").hidden = false;
+  clearTimeout(timer); timer = setTimeout(() => $("toast").hidden = true, 7000);
+}
+$("undo").onclick = () => {
+  if (removed.uid === uid) setDoc(ref(removed.id), removed.data).catch(fail);
+  $("toast").hidden = true;
+};
+
+// Search, summary and appearance
+$("search").oninput = render;
+$("today").onclick = () => { onlyDue = !onlyDue; render(); };
+const look = { theme: "light dark", accent: "#3347c4", dim: 0, blur: 0 };
+try { Object.assign(look, JSON.parse(localStorage.getItem("look"))); } catch {}
+function applyLook() {
+  const root = document.documentElement.style;
+  root.colorScheme = look.theme; root.setProperty("--main", look.accent);
+  $("bg").style.filter = `blur(${look.blur}px) brightness(${1 - look.dim / 100})`;
+}
+for (const k in look) {
+  $(k).value = look[k];
+  $(k).oninput = () => { look[k] = $(k).value; applyLook(); try { localStorage.setItem("look", JSON.stringify(look)); } catch {} };
+}
+applyLook();
+setInterval(() => document.querySelectorAll(".item").forEach(el => {
+  const r = items.find(x => x.id === el.dataset.id);
+  if (r) el.querySelector(".left").textContent = left(r);
+}), 30000);
 
 // Add and edit form
 let editing = null;
@@ -284,7 +372,7 @@ function openForm(r) {
   form.reset();
   $("formtitle").textContent = r ? "Edit reminder" : "Add a reminder";
   if (r) {
-    for (const k of ["reason", "notes", "date", "time", "deadline", "urgency", "category"]) form.elements[k].value = r[k] ?? "";
+    for (const k of ["repeat", "reason", "notes", "date", "time", "deadline", "urgency", "category"]) form.elements[k].value = r[k] ?? "";
     form.elements.alarm.checked = r.alarm;
   }
   $("dlg").showModal();
@@ -294,7 +382,7 @@ $("cancel").onclick = () => $("dlg").close();
 addEventListener("click", e => { if (!$("menu").contains(e.target)) $("menu").open = false; });
 
 // Backup and restore
-const FIELDS = ["reason", "notes", "date", "time", "deadline", "category"];
+const FIELDS = ["repeat", "day", "reason", "notes", "date", "time", "deadline", "category"];
 $("backup").onclick = () => {
   const data = { app: "RemindMe", categories: custom, reminders: items };
   const a = document.createElement("a");
@@ -336,11 +424,14 @@ function beep() {
   o.start(); o.stop(audio.currentTime + 0.4);
 }
 function silence() { ringing = null; $("ring").hidden = true; }
-$("stop").onclick = () => { updateDoc(ref(ringing.id), { alarm: false }).catch(fail); silence(); };
+$("stop").onclick = () => { updateDoc(ref(ringing.id), ringing.repeat ? { rang: stampOf(ringing), snooze: 0 } : { alarm: false }).catch(fail); silence(); };
+document.querySelectorAll("[data-min]").forEach(b => b.onclick = () => {
+  updateDoc(ref(ringing.id), { snooze: Date.now() + b.dataset.min * 60000 }).catch(fail); silence();
+});
 
 setInterval(() => {
   if (ringing) { beep(); navigator.vibrate?.(300); return; }
-  ringing = items.find(r => r.alarm && !r.done && when(r) <= new Date()) || null;
+  ringing = items.find(due) || null;
   if (!ringing) return;
   $("ringtext").textContent = "Reminder: " + ringing.reason;
   $("ring").hidden = false;
