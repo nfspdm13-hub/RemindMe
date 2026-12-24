@@ -7,9 +7,9 @@
 <link rel="manifest" href="manifest.webmanifest?v=2">
 <link rel="icon" type="image/png" sizes="32x32" href="bell-32.png">
 <link rel="apple-touch-icon" href="bell-apple.png">
-<meta name="theme-color" content="#3347c4"><link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@500;800&family=Figtree:wght@400;600&display=swap" rel="stylesheet">
+<meta name="theme-color" content="#3b3aa8"><link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@500;800&family=Figtree:wght@400;600&display=swap" rel="stylesheet">
 <style>
-:root{color-scheme:light dark;--bg:#eef1f8;--card:#fff;--ink:#17203d;--soft:#5b6482;--line:#cfd5e6;--main:#3347c4;--h:#d11f1f;--m:#d96500;--l:#17823b}
+:root{color-scheme:light dark;--bg:#eef1f8;--card:#fff;--ink:#17203d;--soft:#5b6482;--line:#cfd5e6;--main:#3b3aa8;--h:#d11f1f;--m:#d96500;--l:#17823b}
 @media(prefers-color-scheme:dark){:root{--bg:#10142a;--card:#1a2040;--ink:#eef0fa;--soft:#a6adcb;--line:#333b66;--main:#6f83f5;--h:#ff6b6b;--m:#ff9f33;--l:#4cd471}}
 *{box-sizing:border-box}[hidden]{display:none!important}
 body{margin:0 auto;max-width:1200px;padding:20px 16px 60px;background:var(--bg);color:var(--ink);font:16px/1.5 Figtree,system-ui,sans-serif}
@@ -91,6 +91,36 @@ form.gsearch{display:flex;gap:8px;margin-top:16px;padding:0;background:none}
 .gsearch{align-items:center;flex-wrap:wrap}.gsearch img{width:110px;height:auto;background:#fff;border-radius:99px;padding:8px 14px;box-sizing:content-box}
 .gsearch input{flex:1;min-width:200px;border-radius:99px;padding:16px 26px;font-size:1.3rem}.gsearch button{border-radius:99px;padding:16px 26px;font-size:1.15rem}
 #viewer{width:min(900px,96vw);padding:12px;background:var(--card)}#viewer iframe{width:100%;height:70vh;border:1px solid var(--line);background:#fff;margin-top:8px}
+.days{margin:0;border:1px solid var(--line);border-radius:8px;display:flex;flex-wrap:wrap;gap:6px}
+.days label{display:flex;gap:6px;align-items:center;color:var(--ink);padding:6px 8px}.days label input{width:20px;height:20px}
+/* v3: cleaner look */
+:root{--r:12px;--surface:light-dark(#fffffff2,#1a2040f2)}
+body{font-size:15px}
+button,input,select,textarea,.panel,summary,.column,#form,.login,.item,.st,.days,.drop,#ring,#toast,.gsearch input,.gsearch button,.gsearch img{border-radius:var(--r)}
+.panel,summary,.column,h2.group,.login,#form{background:var(--surface);backdrop-filter:none;-webkit-backdrop-filter:none;border:1px solid var(--line)}
+header.panel{padding:12px 20px}header h1{font-size:1.25rem}
+.now,header .now{margin:2px 0 0;font-size:.9rem;font-weight:400;color:var(--soft)}
+header .now strong{display:inline;font-size:1.25rem;margin-right:8px;color:var(--ink)}
+form.gsearch{margin-top:12px}.gsearch img{width:70px;padding:6px 10px}
+.gsearch input{padding:9px 16px;font-size:1rem}.gsearch button{padding:9px 16px;font-size:1rem}
+.toolbar{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.toolbar #search{flex:1;min-width:180px}
+.grid{gap:20px;margin-top:20px}.grid .column{height:auto;overflow:visible;padding:16px}
+.column h2{font-size:1.15rem;margin-bottom:10px}
+.column .item,.item{align-items:flex-start;gap:12px;border:1px solid var(--line);background:var(--card);padding:14px;margin-bottom:10px}
+.item>input{appearance:none;width:22px;height:22px;margin:1px 0 0;padding:0;border:2px solid var(--soft);border-radius:50%;cursor:pointer}
+.item>input:checked{background:var(--main);border-color:var(--main);box-shadow:inset 0 0 0 3px var(--card)}
+.item .body b{display:block;font-size:1.1rem;line-height:1.35}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--c);margin-right:8px;vertical-align:2px}
+.notes{font-size:.95rem;color:var(--soft)}
+.item small{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:.85rem;font-weight:400;color:var(--soft);margin-top:6px}
+.left{margin:0;font-weight:600;color:var(--ink)}.left.late{color:var(--h)}
+.item button{font-size:.9rem;margin:6px 6px 0 0}
+svg.i{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;vertical-align:-4px}
+.more{margin:0;position:relative;flex:none}
+.more summary{list-style:none;padding:0;width:32px;height:32px;display:grid;place-items:center;background:none;border:0}
+.more summary::-webkit-details-marker{display:none}
+.pop{position:absolute;right:0;top:34px;z-index:4;display:grid;width:180px;padding:6px;background:var(--card);border:1px solid var(--line);border-radius:var(--r);box-shadow:0 8px 24px #0003}
+.item .pop button{display:flex;gap:10px;align-items:center;margin:0;border:0;text-align:left}
 </style>
 </head>
 <body>
@@ -115,7 +145,7 @@ form.gsearch{display:flex;gap:8px;margin-top:16px;padding:0;background:none}
       <details id="menu"><summary aria-label="Settings" title="Settings">⚙️</summary>
         <div class="drop"><small id="who"></small>
           <label>Theme<select id="theme"><option value="light dark">Auto</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
-          <label>Accent color<input type="color" id="accent" value="#3347c4"></label>
+          <label>Accent color<input type="color" id="accent" value="#3b3aa8"></label>
           <label>Dim background<input type="range" id="dim" min="0" max="70" value="0"></label>
           <label>Blur background<input type="range" id="blur" min="0" max="16" value="0"></label>
           <button id="backup">Download backup</button>
@@ -128,8 +158,7 @@ form.gsearch{display:flex;gap:8px;margin-top:16px;padding:0;background:none}
     <input type="search" name="q" required placeholder="Search Google" aria-label="Search Google">
     <button class="primary">Search</button>
   </form>
-  <div class="bar panel"><h2>Your reminders</h2><select id="filter" aria-label="Filter by category"></select></div>
-  <div class="bar tools2"><button id="today"></button><input type="search" id="search" placeholder="Search title or notes" aria-label="Search reminders"></div>
+  <div class="toolbar"><select id="filter" aria-label="Filter by category"></select><button id="today"></button><input type="search" id="search" placeholder="Search title or notes" aria-label="Search reminders"></div>
   <div id="list" class="grid"></div>
   <details id="donewrap"><summary class="completed">Completed Task</summary><div id="donebox" class="grid"></div></details>
   <dialog id="dlg"><form id="form"><h2 class="wide" id="formtitle"></h2>
@@ -141,7 +170,8 @@ form.gsearch{display:flex;gap:8px;margin-top:16px;padding:0;background:none}
     <label>Date<input type="date" name="date" required></label>
     <label>Time (optional)<input type="time" name="time"></label>
     <label>Deadline (optional)<input type="date" name="deadline"></label>
-    <label>Repeat<select name="repeat"><option value="">Never</option><option value="day">Daily</option><option value="week">Weekly</option><option value="month">Monthly</option></select></label>
+    <label>Repeat<select name="repeat"><option value="">Never</option><option value="day">Daily</option><option value="week">Weekly</option><option value="month">Monthly</option><option value="days">Specific days</option></select></label>
+    <fieldset class="wide days" id="days" hidden><legend>Repeat on</legend><label><input type="checkbox" name="days" value="1">Mon</label><label><input type="checkbox" name="days" value="2">Tue</label><label><input type="checkbox" name="days" value="3">Wed</label><label><input type="checkbox" name="days" value="4">Thu</label><label><input type="checkbox" name="days" value="5">Fri</label><label><input type="checkbox" name="days" value="6">Sat</label><label><input type="checkbox" name="days" value="0">Sun</label></fieldset>
     <label>Urgency<select name="urgency"><option value="3">High</option><option value="2" selected>Medium</option><option value="1">Low</option></select></label>
     <label>Category<span class="row"><select name="category" id="cat"></select><button type="button" id="addcat" aria-label="Add a category" title="Add a category">+</button></span></label>
     <label class="wide"><span><input type="checkbox" name="alarm" style="width:auto"> Set an alarm for this date and time</span></label>
@@ -354,6 +384,14 @@ $("form").onsubmit = e => {
   const r = Object.fromEntries(new FormData(e.target));
   r.urgency = Number(r.urgency); r.alarm = !!r.alarm; r.snooze = 0; r.rang = ""; r.day = r.date.slice(8);
   if (r.alarm && !r.time) return alert("Add a time to use the alarm.");
+  r.days = r.repeat === "days" ? new FormData(e.target).getAll("days").map(Number) : [];
+  if (r.repeat === "days") {
+    if (!r.days.length) return alert("Pick at least one day to repeat on.");
+    let n = 0;
+    while (!onDay(addDays(r.date, n), r.days)) n++;
+    r.date = addDays(r.date, n); r.day = r.date.slice(8);
+    if (r.deadline) r.deadline = addDays(r.deadline, n);
+  }
   if (r.alarm) allowAlerts();
   r.subtasks = readSubs();
   const all = r.subtasks.flatMap(t => t.links);
@@ -370,6 +408,11 @@ $("form").onsubmit = e => {
   $("dlg").close();
 };
 
+const DAY = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const addDays = (d, n) => { const x = new Date(d + "T12:00"); x.setDate(x.getDate() + n); return x.toLocaleDateString("en-CA"); };
+const onDay = (d, days) => days.includes(new Date(d + "T12:00").getDay());
+const showDays = () => $("days").hidden = $("form").elements.repeat.value !== "days";
+$("form").elements.repeat.onchange = showDays;
 const LEVEL = ["", "Low", "Medium", "High"], COLOR = ["", "l", "m", "h"];
 const stampOf = r => r.date + "T" + r.time;
 const due = r => r.alarm && !r.done && r.time && r.rang !== stampOf(r) && Date.now() >= (r.snooze || +when(r));
@@ -383,17 +426,28 @@ function left(r) {
   return ms < 0 ? `Overdue by ${t}` : `${r.deadline ? "Deadline" : "Due"} in ${t}`;
 }
 const linkList = (links = []) => `<div class="links">${links.filter(l => fixUrl(l.url)).map(l => `<a href="${esc(fixUrl(l.url))}" target="_blank" rel="noopener noreferrer">🔗 ${esc(l.label || l.url)}</a>`).join("")}</div>`;
+const svg = d => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
+const ICON = {
+  alarm: "M6 9a6 6 0 0 1 12 0c0 6 2 7 2 7H4s2-1 2-7M10 20h4",
+  edit: "M4 20h4L19 9l-4-4L4 16zM13 7l4 4",
+  del: "M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13",
+  file: "M6 3h8l4 4v14H6zM14 3v4h4",
+  more: "M5 12h.01M12 12h.01M19 12h.01"
+};
 function card(r) {
-  const btn = (act, icon, name) => `<button data-act="${act}" title="${name}" aria-label="${name}">${icon}</button>`;
+  const item = (act, label) => `<button data-act="${act}">${svg(ICON[act])}${label}</button>`;
+  const date = when(r).toLocaleString([], r.time ? { dateStyle: "medium", timeStyle: "short" } : { dateStyle: "medium" });
+  const days = r.repeat === "days" ? " " + (r.days || []).map(d => DAY[d]).join(", ") : "";
   return `<article class="item ${r.done ? "done" : ""}" style="--c:var(--${COLOR[r.urgency]})" data-id="${esc(r.id)}">
-    <div class="body"><b>${esc(r.reason)}</b><span class="badge">${LEVEL[r.urgency]}</span><span class="left">${left(r)}</span>
+    <input type="checkbox" aria-label="Done" ${r.done ? "checked" : ""}>
+    <div class="body"><b><span class="dot" role="img" aria-label="${LEVEL[r.urgency]} urgency" title="${LEVEL[r.urgency]} urgency"></span>${esc(r.reason)}</b>
+    <small><span>${esc(date)}${r.repeat ? " 🔁" : ""}${days}${r.alarm && !r.done ? " " + svg(ICON.alarm) : ""}</span><span class="left ${!r.done && target(r) < new Date() ? "late" : ""}">${left(r)}</span>${r.deadline ? `<span>Deadline: ${esc(r.deadline)}</span>` : ""}</small>
     ${r.notes ? `<p class="notes">${esc(r.notes)}</p>` : ""}
     ${(r.subtasks || []).map((s, i) => `<label class="sub"><input type="checkbox" data-sub="${i}" ${s.done ? "checked" : ""}><span><strong>${esc(s.category)}</strong> ${esc(s.details)}</span></label>${linkList(s.links)}`).join("")}
     ${linkList(r.links)}
-    ${(r.files || []).map(f => btn("file:" + esc(f.id), "📄 " + esc(f.name), "View document")).join("")}
-    <small>${esc(when(r).toLocaleString([], r.time ? { dateStyle: "medium", timeStyle: "short" } : { dateStyle: "medium" }))}${r.repeat ? " 🔁" : ""}</small>
-    ${r.deadline ? `<small>Deadline: ${esc(r.deadline)}</small>` : ""}
-    ${r.done ? "" : btn("alarm", r.alarm ? "⏰" : "🔕", r.alarm ? "Turn alarm off" : "Set alarm")}${btn("edit", "✏️", "Edit")}${btn("del", "🗑️", "Delete")}</div><input type="checkbox" aria-label="Done" ${r.done ? "checked" : ""}></article>`;
+    ${(r.files || []).map(f => `<button data-act="file:${esc(f.id)}">${svg(ICON.file)} ${esc(f.name)}</button>`).join("")}</div>
+    <details class="more"><summary aria-label="More actions" title="More actions">${svg(ICON.more)}</summary><div class="pop">
+    ${r.done ? "" : item("alarm", r.alarm ? "Turn alarm off" : "Set alarm")}${item("edit", "Edit")}${item("del", "Delete")}</div></details></article>`;
 }
 let onlyDue = false;
 function render() {
@@ -407,11 +461,7 @@ function render() {
   $("today").setAttribute("aria-pressed", onlyDue);
   if (q && done.length) $("donewrap").open = true;
   $("list").innerHTML = [...new Set(["Work", "Personal", ...custom, ...open.map(r => r.category)])].map(name => {
-    let level = 0;
-    const cards = open.filter(r => r.category === name).map(r => {
-      const head = r.urgency === level ? "" : `<h3 style="--c:var(--${COLOR[r.urgency]})">${LEVEL[level = r.urgency]} urgency</h3>`;
-      return head + card(r);
-    }).join("");
+    const cards = open.filter(r => r.category === name).map(card).join("");
     return cards && `<section class="column"><h2>${esc(name)}</h2>${cards}</section>`;
   }).join("") || `<p class="panel">Nothing to show here. Tap + to add a reminder.</p>`;
   const names = [...new Set(done.map(r => r.category))].sort();
@@ -423,7 +473,7 @@ $("filter").onchange = render;
 $("list").onclick = $("donebox").onclick = e => {
   const id = e.target.closest(".item")?.dataset.id, r = items.find(x => x.id === id);
   if (!r) return;
-  const act = e.target.dataset.act;
+  const act = e.target.closest("[data-act]")?.dataset.act;
   if (e.target.dataset.sub !== undefined) {
     const subtasks = r.subtasks.map((s, i) => i == e.target.dataset.sub ? { ...s, done: e.target.checked } : s);
     updateDoc(ref(id), { subtasks }).catch(fail);
@@ -453,7 +503,14 @@ function addNext({ id, ...r }) {
     return x.toLocaleDateString("en-CA");
   };
   let date = r.date, deadline = r.deadline;
-  do { date = step(date); if (deadline) deadline = step(deadline); } while (when({ ...r, date }) < new Date());
+  if (r.repeat === "days" && !r.days?.length) return;
+  do {
+    if (r.repeat === "days") {
+      let n = 1;
+      while (!onDay(addDays(date, n), r.days)) n++;
+      date = addDays(date, n); if (deadline) deadline = addDays(deadline, n);
+    } else { date = step(date); if (deadline) deadline = step(deadline); }
+  } while (when({ ...r, date }) < new Date());
   addDoc(collection(db, "users", uid, "reminders"), { ...r, subtasks: (r.subtasks || []).map(s => ({ ...s, done: false })), date, deadline, day: String(day), done: false, snooze: 0, rang: "" }).catch(fail);
 }
 let removed, timer;
@@ -474,8 +531,9 @@ $("undo").onclick = () => {
 // Search, summary and appearance
 $("search").oninput = render;
 $("today").onclick = () => { onlyDue = !onlyDue; render(); };
-const look = { theme: "light dark", accent: "#3347c4", dim: 0, blur: 0 };
+const look = { theme: "light dark", accent: "#3b3aa8", dim: 0, blur: 0 };
 try { Object.assign(look, JSON.parse(localStorage.getItem("look"))); } catch {}
+if (look.accent === "#3347c4") look.accent = "#3b3aa8";
 function applyLook() {
   const root = document.documentElement.style;
   root.colorScheme = look.theme; root.setProperty("--main", look.accent);
@@ -501,17 +559,22 @@ function openForm(r) {
   if (r) {
     for (const k of ["repeat", "reason", "notes", "date", "time", "deadline", "urgency", "category"]) form.elements[k].value = r[k] ?? "";
     form.elements.alarm.checked = r.alarm;
+    $("days").querySelectorAll("input").forEach(i => i.checked = !!r.days?.includes(Number(i.value)));
   }
   $("subs").innerHTML = "";
   const subs = [...(r?.subtasks || [])];
   if (r?.links?.length) subs[0] = { ...subs[0], links: [...(subs[0]?.links || []), ...r.links] };
   subs.forEach(addSub);
+  showDays();
   oldDocs = r?.files || []; docs = [...oldDocs]; showDocs();
   $("dlg").showModal();
 }
 $("add").onclick = () => openForm();
 $("cancel").onclick = () => $("dlg").close();
-addEventListener("click", e => { if (!$("menu").contains(e.target)) $("menu").open = false; });
+addEventListener("click", e => {
+  if (!$("menu").contains(e.target)) $("menu").open = false;
+  document.querySelectorAll(".more[open]").forEach(m => { if (!m.contains(e.target)) m.open = false; });
+});
 
 // Backup and restore
 const FIELDS = ["repeat", "day", "reason", "notes", "date", "time", "deadline", "category"];
@@ -537,6 +600,7 @@ $("restorefile").onchange = async e => {
       const r = Object.fromEntries(FIELDS.map(k => [k, String(x[k] ?? "")]));
       r.urgency = [1, 2, 3].includes(x.urgency) ? x.urgency : 2;
       r.done = !!x.done; r.alarm = !!x.alarm;
+      r.days = Array.isArray(x.days) ? x.days.filter(d => [0, 1, 2, 3, 4, 5, 6].includes(d)) : [];
       const list = v => Array.isArray(v) ? v : [], str = v => String(v ?? "");
       r.subtasks = list(x.subtasks).map(t => ({ category: str(t.category), details: str(t.details), done: !!t.done, links: list(t.links).map(l => ({ label: str(l.label), url: str(l.url) })) }));
       r.links = list(x.links).map(l => ({ label: str(l.label), url: str(l.url) }));
