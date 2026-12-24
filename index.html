@@ -121,6 +121,12 @@ svg.i{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stro
 .more summary::-webkit-details-marker{display:none}
 .pop{position:absolute;right:0;top:34px;z-index:4;display:grid;width:180px;padding:6px;background:var(--card);border:1px solid var(--line);border-radius:var(--r);box-shadow:0 8px 24px #0003}
 .item .pop button{display:flex;gap:10px;align-items:center;margin:0;border:0;text-align:left}
+/* v4: see-through columns */
+.grid .column{background:transparent;border:0;padding:0}
+.column h2,summary.completed{display:table;background:light-dark(#fffa,#10142aaa);padding:4px 12px;border-radius:var(--r)}
+.column .item,.item{background:light-dark(#ffffffb8,#1a2040b8);border-color:light-dark(#ffffff80,#ffffff1a);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+.item:has(.more[open]){position:relative;z-index:5}
+.notes,.item small,.done b{color:var(--ink)}
 </style>
 </head>
 <body>
